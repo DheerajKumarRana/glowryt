@@ -12,7 +12,7 @@
   const TASTES = [[.90, .93, .36], [.985, .47, .36], [.60, .78, .20]]; // lime, watermelon, matcha
   const CYCLE = 8;      // seconds each flavour gets
   const SURFACE = .5;   // water line: 0 is the top of the section, 1 the bottom
-  const POUR = 2.3;     // seconds the powder is poured for
+  const POUR = 3.0;     // seconds the powder is poured for
   const gl = !matchMedia('(prefers-reduced-motion: reduce)').matches && canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' });
   if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) { canvas.remove(); return; }
 
@@ -26,7 +26,7 @@
   const PASSES = {
     // carry a field along with the water
     carry: `uniform sampler2D field, flow; uniform float fade;
-      void main() { vec2 v = texture(flow, uv).xy; o = texture(field, uv - dt * v / vec2(ratio, 1.)) * exp(-fade * dt); }`,
+      void main() { vec2 v = texture(flow, uv).xy; vec4 c = texture(field, uv - dt * v / vec2(ratio, 1.)); o = vec4(c.rgb * exp(-fade * dt), c.a); }`,
     // flavour is heavier than water, so it sinks; small eddies curl its edges
     force: `uniform sampler2D flow, dye, curl;
       void main() { vec2 v = texture(flow, uv).xy; vec3 d = texture(dye, uv).rgb; float heavy = min(d.r + d.g + d.b, 2.5);
@@ -43,21 +43,30 @@
     settle: `uniform sampler2D field, flow; void main() { vec2 v = texture(flow, uv).xy - .5 * vec2(texture(field, uv + vec2(cell.x, 0)).x - texture(field, uv - vec2(cell.x, 0)).x, texture(field, uv + vec2(0, cell.y)).x - texture(field, uv - vec2(0, cell.y)).x); o = vec4(v, 0, 1); }`,
     add: `uniform sampler2D field; uniform vec2 at; uniform vec4 amount; uniform float size;
       void main() { vec2 d = uv - at; d.x *= ratio; o = texture(field, uv) + amount * exp(-dot(d, d) / (size * size)); }`,
+    // alpha of the dye: how far the water here has taken on the new flavour. It starts where the powder lands,
+    // seeps outwards from there and is carried along by the currents
+    mingle: `uniform sampler2D field; uniform float reset, late;
+      void main() { vec4 c = texture(field, uv); vec2 d = vec2(.029 / ratio, .029); float a = min(c.a, 1.);
+        float near = (texture(field, uv + vec2(d.x, 0)).a + texture(field, uv - vec2(d.x, 0)).a + texture(field, uv + vec2(0, d.y)).a + texture(field, uv - vec2(0, d.y)).a) * .25;
+        vec2 p = vec2(uv.x * ratio, uv.y); float eager = .3 + 1.4 * noise(p * 4.3 + vec2(p.y, -p.x) * 2. + time * .25);
+        a += .22 * (min(near, 1.) - a) + dt * 1.5 * eager * a * (1. - a) + dt * late * (1. - a);
+        if (uv.y > 1. - ${SURFACE} + .02) a = 0.;                           // only the water, not the air above it
+        o = vec4(c.rgb, reset > .5 ? 0. : clamp(a, 0., 1.)); }`,
     // powder meeting the water: an uneven line of flavour, never a round drop
     pour: `uniform sampler2D field; uniform vec4 pours[4], amount;
       void main() { float x = uv.x * ratio, sum = 0.;
         for (int i = 0; i < 4; i++) { float d = (x - pours[i].x) / pours[i].z; sum += pours[i].y * exp(-d * d); }
         float grain = noise(vec2(x * 46., time * 5.)) * .6 + noise(vec2(x * 120., time * 9.)) * .4; grain = smoothstep(.42, .82, grain);
         float deep = (1. - uv.y - ${SURFACE} - .014) / .013; o = texture(field, uv) + amount * sum * grain * exp(-deep * deep); }`,
-    show: `uniform sampler2D dye; uniform vec3 tint; uniform vec4 pours[4], calm;
+    show: `uniform sampler2D dye; uniform vec3 tint, was; uniform vec4 pours[4], calm;
       void main() {
         float y = 1. - uv.y, x = uv.x * ratio, line = ${SURFACE} + .0045 * sin(x * 7. + time * 1.1) + .003 * sin(x * 15. - time * 1.7);
         for (int i = 0; i < 4; i++) { float d = (x - pours[i].x) / (pours[i].z * 2.4); line += pours[i].w * exp(-d * d) * (.004 + .011 * (noise(vec2(x * 38., time * 7.)) - .5) + .006 * sin(abs(x - pours[i].x) * 70. - time * 13.)); } // the pour ruffles the surface
         float px = 1.5 * cell.y, wet = smoothstep(line - px, line + px, y);
-        vec3 ink = texture(dye, uv).rgb;                                    // how much light the flavour stops
+        vec4 here = texture(dye, uv); vec3 ink = here.rgb;                                    // how much light the flavour stops
         float depth = (y - line) / (1. - line);
         vec2 q = (uv - calm.xy) / calm.zw; float quiet = 1. - .50 * exp(-dot(q, q) * dot(q, q)); // calmer behind the text
-        vec3 stop = (tint * (.75 + .45 * depth) + ink / (1. + .22 * ink) * quiet);
+        vec3 stop = (mix(was, tint, smoothstep(0., 1., here.a)) * (.75 + .45 * depth) + ink / (1. + .22 * ink) * quiet);
         float shaft = noise(vec2(x * 3.2 + y * 1.1 + time * .06, time * .10)) * noise(vec2(x * 7. + y * 1.6 - time * .05, 3.));
         stop *= 1.06 - .34 * shaft * (1. - depth);                          // light falling through the water
         stop += vec3(.020, .006, .008) * (1. - depth);
@@ -80,7 +89,7 @@
     programs[name] = { p, at };
   }
   // the powder itself: one point per grain
-  const GRAINS = innerWidth > 900 ? 9600 : 3600, dust = new Float32Array(GRAINS * 4), grains = [];
+  const GRAINS = innerWidth > 900 ? 26000 : 10000, dust = new Float32Array(GRAINS * 4), grains = [];
   const powder = gl.createProgram();
   for (const shader of [build(gl.VERTEX_SHADER, `#version 300 es
     in vec4 g; uniform float ratio, tall, haze; out float shade, solid, soft;
@@ -104,7 +113,7 @@
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     return { texture, frame, w, h, free() { gl.deleteTexture(texture); gl.deleteFramebuffer(frame); } };
   }
-  let ratio = 1, sheets = null, clock = 0, tint = [0, 0, 0], pours = [], round = -1, frame = 0, last = 0, seen = false, lost = false, veil = [.5, .5, .3, .2], stirred = null;
+  let ratio = 1, sheets = null, clock = 0, tint = [0, 0, 0], was = tint, pours = [], round = -1, frame = 0, last = 0, seen = false, lost = false, veil = [.5, .5, .3, .2], stirred = null, words = [];
 
   function run(name, target, values) {
     const { p, at } = programs[name]; gl.useProgram(p);
@@ -130,6 +139,7 @@
     canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
     const box = section.getBoundingClientRect(), text = copy.getBoundingClientRect();
     veil = [(text.left + text.width / 2 - box.left) / w, 1 - (text.top + text.height / 2 - box.top) / h, Math.min(.62, text.width / w * .60), text.height / h * .75];
+    words = [['h2', .3], ['p', .72]].map(([tag, fade]) => { const r = copy.querySelector(tag).getBoundingClientRect(); return [(r.top - box.top) / h, (r.bottom - box.top) / h, fade]; });
     if (sheets && Math.abs(ratio - w / h) < .02) return;
     if (sheets) Object.values(sheets).flat().forEach(s => s.free());
     ratio = w / h;
@@ -143,19 +153,15 @@
   function step() {
     const dt = 1 / 60; clock += dt;
     const turn = Math.floor(clock / CYCLE), t = clock % CYCLE, taste = stops(TASTES[turn % 3]);
-    if (turn !== round) { // choose where this flavour is poured in
-      round = turn;
-      const places = ratio > 1 ? [.25, .5, .76] : [.3, .7];
-      pours = places.map((x, i) => ({ x: (x + (Math.random() - .5) * .09) * ratio, start: .05 + [.25, 0, .5][i] + Math.random() * .1, wide: ratio > 1 ? .055 + Math.random() * .03 : .035, wet: 0, sway: Math.random() * 6 }));
+    if (turn !== round) { // one generous stream, always down the middle
+      round = turn; was = tint; tint = taste.map(v => v * .30);
+      into('mingle', 'dye', { field: sheets.dye[0], reset: 1, late: 0 });
+      pours = [{ x: .5 * ratio, start: .05, wide: ratio > 1 ? .21 : .10, wet: 0, sway: Math.random() * 6 }];
     }
-    // the whole water slowly takes on the new flavour
-    const mix = 1 - Math.exp(-dt * (t < 1.3 ? 0 : .75));
-    tint = tint.map((v, i) => v + (taste[i] * .30 - v) * mix);
-
     const s = sheets;
     for (const p of pours) {
       const pouring = t > p.start && t < p.start + POUR, ease = pouring ? Math.sin(Math.PI * (t - p.start) / POUR) ** .5 : 0;
-      p.at = p.x + .02 * Math.sin(clock * 1.7 + p.sway);
+      p.at = p.x + p.wide * .06 * Math.sin(clock * 1.7 + p.sway);
       for (let n = ease * GRAINS / (POUR * pours.length) * 1.05 * dt + Math.random(); n >= 1 && grains.length < GRAINS; n--) {
         const off = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5, fine = Math.random() ** 2.2;
         grains.push({ pour: p, taste: turn % 3, x: p.at + off * p.wide * .5, y: -.02 - Math.random() * .03, vx: off * .045 + (Math.random() - .5) * .02, vy: .34 + Math.random() * .16, size: .0014 + fine * .0036, wet: 0, life: .5 + Math.random() * 1.1, sway: Math.random() * 6 });
@@ -178,9 +184,10 @@
     into('carry', 'flow', { field: s.flow[0], flow: s.flow[0], fade: .14 });
     into('carry', 'dye', { field: s.dye[0], flow: s.flow[0], fade: t < 1 ? .9 : .2 });
     if (pours.some(p => p.wet > .01)) {
-      into('pour', 'dye', { field: s.dye[0], pours: wet, amount: [...taste.map(v => v * .16), 0] });
+      into('pour', 'dye', { field: s.dye[0], pours: wet, amount: [...taste.map(v => v * .21), .5] });
       into('pour', 'flow', { field: s.flow[0], pours: wet, amount: [0, -.034, 0, 0] });
     }
+    into('mingle', 'dye', { field: s.dye[0], reset: 0, late: t > 6 ? 5 : 0 }); // by the end no corner is left out
     if (stirred) { into('add', 'flow', { field: s.flow[0], at: stirred.at, size: .07, amount: [...stirred.push, 0, 0] }); stirred = null; }
     run('curl', s.curl[0], { flow: s.flow[0] });
     into('force', 'flow', { flow: s.flow[0], dye: s.dye[0], curl: s.curl[0] });
@@ -192,18 +199,20 @@
     const list = new Float32Array(16).fill(0); for (let i = 0; i < 4; i++) list[i * 4 + 2] = 1;
     pours.forEach((p, i) => list.set([p.at, Math.min(p.wet, 1.4), p.wide * .62, Math.min(p.wet, 1)], i * 4)); return list;
   }
+  // powder turns fainter where it passes behind the words, so they stay easy to read
+  const clear = y => words.reduce((k, [top, bottom, fade]) => k * (1 - fade * Math.max(0, Math.min(1, (y - top) / .03 + 1, (bottom - y) / .03 + 1))), 1);
   function paint() {
-    run('show', null, { dye: sheets.dye[0], tint, pours: pourList(), calm: veil });
+    run('show', null, { dye: sheets.dye[0], tint, was, pours: pourList(), calm: veil });
     if (!grains.length) return;
     gl.useProgram(powder); gl.bindVertexArray(dustShape); gl.bindBuffer(gl.ARRAY_BUFFER, dustData);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1f(gl.getUniformLocation(powder, 'ratio'), ratio); gl.uniform1f(gl.getUniformLocation(powder, 'tall'), canvas.height);
     for (let taste = 0; taste < 3; taste++) { // two flavours can be in the picture for a moment
       let n = 0;
-      for (const g of grains) if (g.taste === taste) { const left = g.wet ? 1 - g.wet / g.life : 1; dust[n * 4] = g.x; dust[n * 4 + 1] = g.y; dust[n * 4 + 2] = g.size * (.45 + .55 * left); dust[n * 4 + 3] = .92 * Math.min(1, left * 1.6); n++; }
+      for (const g of grains) if (g.taste === taste) { const left = g.wet ? 1 - g.wet / g.life : 1; dust[n * 4] = g.x; dust[n * 4 + 1] = g.y; dust[n * 4 + 2] = g.size * (.45 + .55 * left); dust[n * 4 + 3] = .92 * Math.min(1, left * 1.6) * clear(g.y); n++; }
       if (!n) continue;
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, dust, 0, n * 4); gl.uniform3fv(gl.getUniformLocation(powder, 'colour'), POWDER[taste]); 
-      for (const haze of [.075, 0]) { gl.uniform1f(gl.getUniformLocation(powder, 'haze'), haze); gl.drawArrays(gl.POINTS, 0, n); } // soft dust first, grains on top
+      for (const haze of [.035, 0]) { gl.uniform1f(gl.getUniformLocation(powder, 'haze'), haze); gl.drawArrays(gl.POINTS, 0, n); } // soft dust first, grains on top
     }
     gl.disable(gl.BLEND); gl.bindVertexArray(null);
   }

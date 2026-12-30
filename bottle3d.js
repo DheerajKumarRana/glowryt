@@ -244,12 +244,12 @@
     canvas.className = 'bottle3d';
     canvas.setAttribute('aria-hidden', 'true');
     const REST = .05; // the camera looks down very slightly
-    let angle = 0, frame = 0, last = 0, began = 0, clock = 0, visible = true, running = false, lost = false, telling = false, arriving = false, kicks = [];
+    let angle = 0, heading = 0, frame = 0, last = 0, began = 0, clock = 0, visible = true, running = false, lost = false, telling = false, arriving = false, kicks = [];
 
     /* ---- Rocking and sloshing ----
        roll: the bottle leaning (radians, clockwise). slope: tilt of the water against the bottle.
        The water always wants to lie level, but has its own weight, so it lags, overshoots and settles. */
-    const move = { roll: 0, rollV: 0, shift: 0, shiftV: 0, turn: 0, slope: 0, slopeV: 0, deep: 0, deepV: 0, second: 0, secondV: 0, chop: 0, push: 0 };
+    const move = { roll: 0, rollV: 0, shift: 0, shiftV: 0, turn: 0, slope: 0, slopeV: 0, deep: 0, deepV: 0, second: 0, secondV: 0, chop: 0, push: 0, swirl: 0 };
     const leaning = lean * Math.PI / 180;
     function rock(dt) {
       const steps = Math.max(1, Math.ceil(dt / .006)), h = dt / steps, m = move;
@@ -257,17 +257,17 @@
         const rollA = -46 * m.roll - 3.6 * m.rollV + m.push, shiftA = -46 * m.shift - 4 * m.shiftV + m.push * .10;
         m.rollV += rollA * h; m.roll = clamp(m.roll + m.rollV * h, -.115, .115);
         m.shiftV += shiftA * h; m.shift = clamp(m.shift + m.shiftV * h, -.03, .03);
-        const pull = rollA * .5 + shiftA, level = -Math.tan(m.roll + leaning) + pull / 19;
+        const pull = rollA * .5 + shiftA + m.swirl, level = -Math.tan(m.roll + leaning) + pull / 19;
         m.slopeV += (88 * (level - m.slope) - 2.5 * m.slopeV) * h; m.slope = clamp(m.slope + m.slopeV * h, -.95, .95);
         m.deepV += (70 * (-m.deep) - 1.9 * m.deepV + m.rollV * 26) * h; m.deep = clamp(m.deep + m.deepV * h, -.5, .5);
         m.secondV += (230 * (-m.second) - 2.6 * m.secondV + Math.abs(m.slopeV) * 14 * Math.sign(m.secondV || 1)) * h; m.second = clamp(m.second + m.secondV * h, -.4, .4);
-        m.push *= Math.exp(-14 * h);
+        m.push *= Math.exp(-14 * h); m.swirl *= Math.exp(-14 * h);
       }
       m.chop += (Math.min(1.2, Math.abs(m.slopeV) * .20 + Math.abs(m.rollV) * .35) - m.chop) * (1 - Math.exp(-dt * (Math.abs(m.slopeV) * .2 > m.chop ? 9 : 1.5)));
       m.turn += (m.roll * 2.4 - m.turn) * (1 - Math.exp(-dt * 6));
     }
-    const settled = () => Math.abs(move.roll) + Math.abs(move.rollV) * .3 < .0012 && Math.abs(move.slope + Math.tan(leaning)) + Math.abs(move.slopeV) * .1 < .0025 && move.chop < .012 && Math.abs(move.second) < .008 && Math.abs(move.push) < .02;
-    function rest() { Object.assign(move, { roll: 0, rollV: 0, shift: 0, shiftV: 0, turn: 0, slope: -Math.tan(leaning), slopeV: 0, deep: 0, deepV: 0, second: 0, secondV: 0, chop: 0, push: 0 }); }
+    const settled = () => Math.abs(move.roll) + Math.abs(move.rollV) * .3 < .0012 && Math.abs(move.slope + Math.tan(leaning)) + Math.abs(move.slopeV) * .1 < .0025 && move.chop < .012 && Math.abs(move.second) < .008 && Math.abs(move.push) + Math.abs(move.swirl) < .02;
+    function rest() { Object.assign(move, { roll: 0, rollV: 0, shift: 0, shiftV: 0, turn: 0, slope: -Math.tan(leaning), slopeV: 0, deep: 0, deepV: 0, second: 0, secondV: 0, chop: 0, push: 0, swirl: 0 }); }
     rest();
 
     function resize() {
@@ -303,7 +303,7 @@
         angle = -SPIN * left; resize(); draw(REST + .22 * left);
       } else {
         if (telling) { telling = false; story?.(1); canvas.style.scale = canvas.style.transform = ''; }
-        arriving = false; angle = 0;
+        arriving = false; angle = heading;
         if (settled()) { rest(); resize(); draw(); return; } // stands still until it is touched again
         resize(); draw();
       }
@@ -358,7 +358,9 @@
       const near = Math.exp(-Math.pow(Math.max(0, Math.abs(x) - .11) / .09, 2));
       if (near < .02) return;
       const speed = clamp(dx / tall / dt, -5, 5), height = 1.25 - .8 * clamp(y, 0, 1); // easier to rock from the top
-      move.push = clamp(move.push + speed * near * height * 1.9 - Math.sign(x || 1) * near * .25 * Math.min(Math.abs(speed), 1), -22, 22);
+      const nudge = speed * near * height;
+      move.push = clamp(move.push + nudge * .12, -.6, .6);  // the bottle itself barely leans
+      move.swirl = clamp(move.swirl + nudge * .8, -4, 4);   // the water inside still ripples
       wake();
     }
     addEventListener('pointermove', stir, { passive: true });
@@ -388,6 +390,8 @@
       get moving() { return !!frame; },
       face(value) { angle = value; resize(); draw(); },
       enter(wait = 0, from = 0) { began = performance.now() + wait - from * 1000; rest(); arriving = true; telling = !!(story || guide); kicks = NUDGES.filter(k => k[0] >= from); holder.classList.remove('punched'); running = true; wake(); },
+      // turned by something else, such as the page scroll; the water swings a little with it
+      turn(value) { move.swirl = clamp(move.swirl + (value - heading) * 6, -4, 4); heading = value; running = true; wake(); },
       still() { running = false; angle = 0; rest(); resize(); draw(); },
       // for checking single moments
       moment(t) { running = false; clock = t; (guide ? explain : tell)(t); },

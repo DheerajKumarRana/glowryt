@@ -313,18 +313,13 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 .search-results b{flex:1;font:500 max(1.7rem,16px)/1.35 var(--display)} .search-results span{font-family:var(--display);white-space:nowrap}
 
 /* ---------- Sip more ---------- */
-.sip{position:relative;height:80.1rem;background:var(--green);color:#fff;overflow:hidden;text-align:center}
+.sip{position:relative;height:80.1rem;background:linear-gradient(#4db84b 0%,#45ab47 20%,#3e9c46 38%,#368a43 56%,#2b763d 74%,#1a592f 100%);color:#fff;overflow:hidden;text-align:center}
 /* A simulated splash on black: 'screen' drops the black and leaves only the light in the water */
-.sip-splash{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%;mix-blend-mode:screen;opacity:.88;-webkit-mask:linear-gradient(transparent,#000 12%,#000 72%,transparent 98%);mask:linear-gradient(transparent,#000 12%,#000 72%,transparent 98%);pointer-events:none}
-.sip h2{position:absolute;top:19.3rem;left:0;right:0;font-size:19rem;line-height:16.7rem;color:var(--leaf);white-space:nowrap}
+.sip-splash{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%;mix-blend-mode:screen;opacity:.42;-webkit-mask:linear-gradient(transparent,#000 12%,#000 72%,transparent 98%);mask:linear-gradient(transparent,#000 12%,#000 72%,transparent 98%);pointer-events:none}
+.sip h2{position:absolute;top:19.3rem;left:0;right:0;font-size:19rem;line-height:16.7rem;color:#e2f88e;white-space:nowrap}
 .sip h2 span{display:block} .sip h2 span+span{color:#fff}
-/* First line from the left, second from the right, then the bottle rises between them, turning */
-.sip h2 span,.sip-bottle,.sip p{transition:transform 1.3s var(--out) var(--late,0s),opacity .8s ease var(--late,0s)}
-.js .sip:not(.in) h2 span{transform:translateX(-105vw)} .js .sip:not(.in) h2 span+span{transform:translateX(105vw)}
-.js .sip:not(.in) .sip-bottle{transform:translateY(82rem)}
-.js .sip:not(.in) p{transform:translateY(2.4rem);opacity:0}
-.sip.in h2 span+span{--late:.16s} .sip.in .sip-bottle{--late:.45s;transition-duration:1.7s} .sip.in p{--late:1.25s}
-.sip:not(.in) h2 span,.sip:not(.in) .sip-bottle,.sip:not(.in) p{transition:none}
+/* Scrolling slides the two lines in opposite directions and turns the bottle between them (script.js sets --go, -1 to 1) */
+.sip{--go:0} .sip h2 span{transform:translateX(calc(var(--go)*-9vw));will-change:transform} .sip h2 span+span{transform:translateX(calc(var(--go)*9vw))}
 .sip-bottle img{width:100%} .sip-bottle .bottle3d{left:50%;top:0;width:164.8%;margin-top:-10.3%;translate:-50% 0}
 .sip-bottle{position:absolute;top:8.6rem;left:50%;width:13.3rem;margin-left:-6.7rem}
 .sip p{position:absolute;top:66.4rem;left:50%;width:51.6rem;margin-left:-25.8rem}
@@ -351,7 +346,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 .faq{display:flex;justify-content:space-between;padding:9rem 0;min-height:76rem}
 .faq-left h2{font-size:8rem;line-height:8rem;width:50.6rem;margin-bottom:2rem}
 .faq-left p{width:46.9rem;color:var(--soft)}
-.faq-left img{width:auto;height:30.6rem;margin:2rem 0 0 5.9rem}
+.faq-left img{display:block;width:auto;height:42rem;margin:2.4rem 0 0 4.6rem}
 .faq-list{width:71.3rem;border-top:1px solid rgba(33,86,52,.15)}
 .faq details{border-bottom:1px solid rgba(33,86,52,.15)}
 .faq summary{display:flex;justify-content:space-between;align-items:center;min-height:7.9rem;font:500 2.2rem/3rem var(--display);cursor:pointer;list-style:none;transition:min-height .3s}
@@ -379,13 +374,13 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 .ready .pill{height:5.8rem;font-size:1.9rem;padding:0 1rem 0 2.2rem;box-shadow:0 1.8rem 4rem -1.4rem rgba(0,0,0,.55)} .ready .pill i{width:3.9rem;height:3.9rem}
 .ready-trio{position:absolute;z-index:-1;left:72.2%;bottom:0;width:46rem;height:64rem;margin-left:-23rem}
 .ready-trio button{position:absolute;bottom:11rem;left:50%;width:12.6rem;margin-left:-6.3rem;padding:0;border:0;background:none;color:#fff;cursor:pointer}
-.ready-trio button>img{width:100%;-webkit-mask:linear-gradient(#000 90%,transparent 97%);mask:linear-gradient(#000 90%,transparent 97%);filter:drop-shadow(0 1.4rem 1.8rem rgba(8,30,12,.42));transition:transform .6s var(--out);transform:translate(calc(var(--mx)*(2.6rem - var(--n)*.8rem)),calc(var(--my)*1rem))}
+.ready-trio button>img{width:100%;-webkit-mask:linear-gradient(#000 90%,transparent 97%);mask:linear-gradient(#000 90%,transparent 97%);filter:drop-shadow(0 1.4rem 1.8rem rgba(8,30,12,.42));transition:transform .6s var(--out);transform:translate(calc(var(--mx)*.6rem),calc(var(--my)*.3rem))}
 .ready-trio button:nth-child(1){margin-left:-19.4rem;width:10.8rem;bottom:12.4rem;rotate:-7deg} .ready-trio button:nth-child(2){margin-left:8.6rem;width:10.8rem;bottom:12.4rem;rotate:7deg}
 .ready-trio span{position:absolute;left:50%;top:-1.2rem;display:flex;align-items:center;gap:.8rem;padding:.6rem .7rem .6rem 1.5rem;border-radius:9rem;background:#fff;color:var(--green);font:500 1.4rem/1 var(--display);white-space:nowrap;translate:-50% -60%;opacity:0;transition:opacity .3s,translate .4s var(--out);box-shadow:0 1rem 2.4rem -1rem rgba(0,0,0,.5)}
 .ready-trio span i{display:grid;place-items:center;width:2.4rem;height:2.4rem;border-radius:50%;background:var(--green);color:#fff;font:500 1.8rem/1 var(--display)}
 .ready-trio button:focus-visible span{opacity:1;translate:-50% -90%}
-@media (hover:hover){.ready-trio button:hover span{opacity:1;translate:-50% -90%} .ready-trio button:hover>img{transform:translateY(-2.2rem) rotate(-2deg)}}
-.ready-ice{position:absolute;left:50%;bottom:4rem;width:43.6rem;max-width:none;margin-left:-19.8rem;pointer-events:none;translate:calc(var(--mx)*3.4rem) 0;transition:translate .6s var(--out)}
+@media (hover:hover){.ready-trio button:hover span{opacity:1;translate:-50% -90%} .ready-trio button:hover>img{transform:translateY(-.5rem)}}
+.ready-ice{position:absolute;left:50%;bottom:4rem;width:43.6rem;max-width:none;margin-left:-19.8rem;pointer-events:none;translate:calc(var(--mx)*.9rem) 0;transition:translate .6s var(--out)}
 
 /* ---------- Footer ---------- */
 .tide{position:relative;z-index:1;height:9rem;margin-top:-9rem;pointer-events:none}
@@ -547,7 +542,6 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
   .active .bottle,.active .bit,.active .word,.active .copy>*,.active .side>*{animation-name:fade;animation-duration:.6s}
   .active .bit img,.track,.strip li::after{animation:none}
   .leaving{visibility:hidden}
-  .js .sip:not(.in) :is(h2 span,h2 span+span,.sip-bottle,p){transform:none;opacity:0}
   .js .about-bottle{transform:none;opacity:0;transition:opacity .6s} .js .in .about-bottle{opacity:1}
   .marquee{overflow-x:auto}
 }

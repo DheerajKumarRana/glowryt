@@ -129,7 +129,7 @@ document.querySelectorAll('.track').forEach(track => {
   track.append(copy);
 });
 
-/* ---------- About and Sip More: play when reached, and replay on every visit ---------- */
+/* ---------- About: plays when reached, and replay on every visit ---------- */
 function scene(section, wait) {
   const bottles = [...section.querySelectorAll('[data-model]')].map(el => model(el, el.dataset.model, { lean: +el.dataset.lean || 0 }));
   new IntersectionObserver(([entry]) => {
@@ -143,7 +143,26 @@ function scene(section, wait) {
   }, { threshold: [0, 0.35] }).observe(section);
 }
 scene(document.querySelector('.about'), 100);
-scene(document.querySelector('.sip'), 450); // the bottle follows the two lines of text
+
+/* ---------- Sip More: scrolling moves it, forwards and backwards ---------- */
+{
+  const sip = document.querySelector('.sip'), bottle = model(sip.querySelector('.sip-bottle'), 'watermelon');
+  let place = null, frame = 0, last = 0, seen = false;
+  const goal = () => { const r = sip.getBoundingClientRect(); return Math.max(-1, Math.min(1, (innerHeight / 2 - r.top - r.height / 2) / ((innerHeight + r.height) / 2))); };
+  const show = () => { sip.style.setProperty('--go', place.toFixed(4)); bottle?.turn(place * -2.9); }; // the label faces front mid-screen
+  function follow(now) {
+    frame = 0;
+    const to = goal(), dt = Math.min((now - last) / 1000, .05); last = now;
+    place = place === null || Math.abs(to - place) < .0004 ? to : place + (to - place) * (1 - Math.exp(-dt * 9)); // trails the scroll softly
+    show();
+    if (seen && place !== to) frame = requestAnimationFrame(follow);
+  }
+  const wake = () => { if (seen && !frame) { last = performance.now(); frame = requestAnimationFrame(follow); } };
+  if (!calm.matches) {
+    new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; if (!seen) place = null; wake(); }, { rootMargin: '60px' }).observe(sip);
+    addEventListener('scroll', wake, { passive: true }); addEventListener('resize', wake);
+  }
+}
 
 // The splash behind "Sip more" plays only while it is on screen
 const splash = document.querySelector('.sip-splash');
