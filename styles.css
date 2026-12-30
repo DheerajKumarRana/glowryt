@@ -51,7 +51,13 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 .hero{--vh:max(100svh,480px);--h:min(var(--vh),64vw);--u:min(100vw/144,var(--h)/78);--c:72;
   position:relative;height:var(--h);font-size:calc(1.8*var(--u));overflow:hidden;background:#d16067;color:#fff;transition:background-color .9s ease,color .5s ease}
 .hero[data-flavour=matcha]{background:#c7e00c;color:var(--green)}
-.hero[data-flavour=lime]{background:#f6e27d;color:var(--green)}
+/* Lime sits on an ombre green: light at the top left, deepening to the bottom right. It fades in over the flat colour */
+.hero[data-flavour=lime]{background:#2d7a60}
+.hero::before{content:"";position:absolute;inset:0;opacity:0;transition:opacity .9s ease;background:radial-gradient(46% 62% at 55% 46%,rgba(150,215,175,.42),transparent),linear-gradient(142deg,#5fae8b 0%,#3a8a6c 28%,#2d7a60 52%,#1d5a47 78%,#143f33 100%)}
+.hero[data-flavour=lime]::before{opacity:1}
+[data-flavour=lime] .nav:not(.scrolled) .nav-logo img{content:url(assets/logo-white.webp)}
+[data-flavour=lime] .nav:not(.scrolled) .pill-green,[data-flavour=lime] .nav:not(.scrolled) .menu-open{background:#fff;color:var(--green)}
+[data-flavour=lime] .nav:not(.scrolled) .pill-green i{background:var(--green);color:#fff}
 /* Clear at the top of the page; script.js adds .scrolled, which brings in the background */
 .nav{position:fixed;z-index:20;top:calc(1.8*var(--u));left:calc(2*var(--u));right:calc(2*var(--u));height:calc(5.6*var(--u));border-radius:calc(5*var(--u));display:flex;align-items:center;justify-content:space-between;padding:0 calc(.5*var(--u)) 0 calc(1.4*var(--u));
   border:1px solid transparent;transition:background-color .35s ease,border-color .35s ease,box-shadow .35s ease,color .35s ease}
@@ -65,7 +71,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 .slide.active{visibility:visible;z-index:1}
 .slide.leaving{visibility:visible;pointer-events:none}
 .word{position:absolute;top:calc(9.7*var(--u));left:0;right:0;text-align:center;font:700 calc(12.8*var(--u))/calc(17.3*var(--u)) var(--display);white-space:nowrap;opacity:.1}
-[data-slide=matcha] .word,[data-slide=lime] .word{opacity:.15}
+[data-slide=matcha] .word{opacity:.15}
 .copy{position:absolute;left:calc(4*var(--u));top:calc(33.4*var(--u) - (var(--h) - 78*var(--u))/2);width:calc(58*var(--u))}
 .copy h1{font-size:calc(8*var(--u));line-height:calc(7.4*var(--u))}
 [data-slide=watermelon] h1{font-family:Clover,var(--display)}
@@ -83,7 +89,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 .bottle .bottle3d{transform-origin:50% 3%;left:50%;top:0;width:164.8%;margin-top:-10.3%;translate:-50% 0}
 /* Soft shadow the bottle stands on */
 .bottle::before{content:"";position:absolute;left:4%;right:4%;bottom:-1.1%;height:2.6%;border-radius:50%;background:rgba(40,10,15,.36);filter:blur(calc(.55*var(--u)))}
-[data-slide=matcha] .bottle::before,[data-slide=lime] .bottle::before{background:rgba(40,60,10,.34)}
+[data-slide=matcha] .bottle::before{background:rgba(40,60,10,.34)}
+[data-slide=lime] .bottle::before{background:rgba(8,36,28,.42)}
 /* Ring that flashes round the lid when it is punched */
 .bottle::after{content:"";position:absolute;left:50%;top:0;width:120%;aspect-ratio:3.2;margin:-14% 0 0 -60%;border:calc(.35*var(--u)) solid #fff;border-radius:50%;opacity:0;pointer-events:none}
 .punched::after{animation:punch .55s var(--out)}
@@ -98,8 +105,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 .flavours img{height:calc(9.2*var(--u));transition:transform .4s var(--out)}
 .flavours button:hover img{transform:translateY(calc(-.4*var(--u)))}
 .flavours [aria-pressed=true] span{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.75)}
-[data-flavour=matcha] .flavours span,[data-flavour=lime] .flavours span{background:rgba(33,86,52,.05)}
-[data-flavour=matcha] .flavours [aria-pressed=true] span,[data-flavour=lime] .flavours [aria-pressed=true] span{background:rgba(33,86,52,.14);border-color:rgba(33,86,52,.45)}
+[data-flavour=matcha] .flavours span{background:rgba(33,86,52,.05)}
+[data-flavour=matcha] .flavours [aria-pressed=true] span{background:rgba(33,86,52,.14);border-color:rgba(33,86,52,.45)}
 
 /* Entrance: bottle rises from the bottom, fruit bursts out after it, then floats */
 .active .bottle{animation:rise 1s linear var(--wait,.1s) both}
@@ -287,7 +294,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 .faq{display:flex;justify-content:space-between;padding:9rem 0;min-height:76rem}
 .faq-left h2{font-size:8rem;line-height:8rem;width:50.6rem;margin-bottom:2rem}
 .faq-left p{width:46.9rem;color:var(--soft)}
-.faq-left img{width:11.33rem;margin:2rem 0 0 5.9rem}
+.faq-left img{width:auto;height:30.6rem;margin:2rem 0 0 5.9rem}
 .faq-list{width:71.3rem;border-top:1px solid rgba(33,86,52,.15)}
 .faq details{border-bottom:1px solid rgba(33,86,52,.15)}
 .faq summary{display:flex;justify-content:space-between;align-items:center;min-height:7.9rem;font:500 2.2rem/3rem var(--display);cursor:pointer;list-style:none;transition:min-height .3s}
