@@ -23,8 +23,11 @@
     <div class="nav-links">
       <a href="#home">Home</a><a href="#about">About</a><a href="#product">Product</a><a href="#faqs">FAQs</a>
     </div>
-    <a class="pill pill-green nav-cta" href="#product">Order Online <i><svg><use href="#arrow"/></svg></i></a>
-    <button class="menu-open" type="button" aria-label="Open menu" aria-haspopup="dialog"><span></span><span></span></button>
+    <div class="nav-tools">
+      <button class="tool" type="button" data-open="search" aria-label="Search" aria-haspopup="dialog"><svg class="line" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.8 4.8"/></svg></button>
+      <button class="tool" type="button" data-open="cart" aria-label="Cart, empty" aria-haspopup="dialog"><svg class="line" viewBox="0 0 24 24"><path d="M5.2 8h13.6l1 12.4H4.2z"/><path d="M8.6 10.6V7a3.4 3.4 0 0 1 6.8 0v3.6"/></svg><span class="count" hidden></span></button>
+      <button class="menu-open" type="button" aria-label="Open menu" aria-haspopup="dialog"><span></span><span></span></button>
+    </div>
   </nav>
 
   <!-- Lime (not in the Figma file: built on the same layout) -->
@@ -114,6 +117,17 @@
   <nav aria-label="Phone menu"><a href="#home">Home</a><a href="#about">About</a><a href="#product">Product</a><a href="#faqs">FAQs</a></nav>
   <a class="pill pill-green" href="#product">Order Online <i><svg><use href="#arrow"/></svg></i></a>
 </dialog>
+<dialog class="drawer cart" data-panel="cart" aria-label="Your cart">
+  <div class="drawer-top"><h2>Your cart</h2><button class="menu-close" type="button" aria-label="Close cart"><span></span><span></span></button></div>
+  <ul class="cart-items"></ul>
+  <div class="cart-empty"><img src="assets/b-lime.webp" alt=""><p>Your cart is empty.</p><a class="pill pill-green pill-md" href="#product">SHOP FLAVOURS <i><svg><use href="#arrow"/></svg></i></a></div>
+  <div class="cart-end"><p><span>Subtotal</span><b></b></p><button class="cart-pay" type="button" disabled>Checkout</button><small>Online checkout is opening soon.</small></div>
+</dialog>
+<dialog class="search" data-panel="search" aria-label="Search">
+  <div class="search-bar"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.8 4.8"/></svg><input type="search" placeholder="Search flavours and questions" aria-label="Search flavours and questions" autocomplete="off" enterkeyhint="search"><button class="menu-close" type="button" aria-label="Close search"><span></span><span></span></button></div>
+  <p class="search-title" aria-live="polite"></p>
+  <ul class="search-results"></ul>
+</dialog>
 
 <main>
 <div class="strip marquee" style="--time:28s">
@@ -127,19 +141,19 @@
     <p>Discover your daily dose of collagen. A refreshing addition to your everyday wellness routine, made to keep self-care simple.</p>
   </div>
   <div class="cards">
-    <article class="card">
+    <article class="card" data-product="watermelon">
       <div class="pic"><img src="assets/p-watermelon.webp" alt="Watermelon Glow bottle with cut watermelon"></div>
       <h3>Watermelon Glow</h3>
       <p class="tags"><span>Daily Glow</span><span>Collagen</span><span>Wellness</span></p>
       <div class="buy"><b>Rs. 499</b><a class="pill pill-green pill-sm" href="#order">SHOP NOW <i><svg><use href="#arrow"/></svg></i></a></div>
     </article>
-    <article class="card">
+    <article class="card" data-product="lime">
       <div class="pic"><img src="assets/p-lime.webp" alt="Lime Glow bottle with lemons"></div>
       <h3>Lime Glow</h3>
       <p class="tags"><span>Daily Glow</span><span>Collagen</span><span>Wellness</span></p>
       <div class="buy"><b>Rs. 499</b><a class="pill pill-green pill-sm" href="#order">SHOP NOW <i><svg><use href="#arrow"/></svg></i></a></div>
     </article>
-    <article class="card">
+    <article class="card" data-product="matcha">
       <div class="pic"><img src="assets/p-matcha.webp" alt="Matcha Lemonade bottle with lemons and mint"></div>
       <h3>Matcha Lemonade</h3>
       <p class="tags"><span>Daily Glow</span><span>Collagen</span><span>Wellness</span></p>
@@ -152,11 +166,19 @@
 <section class="meet" id="benefits">
   <div class="meet-panel">
     <div class="meet-left">
-      <span class="tag">MEET GLOWRYT</span>
       <h2>YOUR DAILY GLOW, MADE SIMPLE.</h2>
       <p>A refreshing collagen drink designed to bring beauty and wellness into your everyday routine. Because feeling good starts from within.</p>
       <a class="pill pill-green pill-md" href="#about">DISCOVER GLOWRYT <i><svg><use href="#arrow"/></svg></i></a>
       <div class="size"><small>YOUR DAILY GLOW RITUAL</small><b>350 ML</b><p>One refreshing bottle. One simple daily ritual.</p></div>
+    </div>
+    <!-- The bottle shows each step while its instruction lights up; choosing a step plays from there -->
+    <div class="how" role="group" aria-label="How to use Glowryt, in three steps">
+      <div class="how-stage"><div class="how-bottle"><img src="assets/b-lime.webp" alt="Lime Glow bottle"></div></div>
+      <ol class="how-steps">
+        <li><button type="button"><i>1</i><span><b>THE CAP</b>Your flavour powder stays fresh, sealed inside the cap.</span></button></li>
+        <li><button type="button"><i>2</i><span><b>THE WATER</b>Clear water waits in the bottle below.</span></button></li>
+        <li><button type="button"><i>3</i><span><b>PRESS &amp; SHAKE</b>Press the cap firmly. The powder falls in. Shake well, then sip.</span></button></li>
+      </ol>
     </div>
     <div class="meet-right">
       <div><h3>COLLAGEN POWER</h3><p>A daily collagen boost to complement your beauty and wellness routine.</p></div>
@@ -168,6 +190,7 @@
 
 <!-- ABOUT: bottles slide in from both sides -->
 <section class="about" id="about">
+  <canvas class="flavour-water" aria-hidden="true"></canvas>
   <div class="about-bottle from-left" data-model="watermelon" data-lean="-11.4"><img src="assets/about-left.webp" alt="Watermelon Glow bottle"></div>
   <div class="about-bottle from-right" data-model="matcha" data-lean="8"><img src="assets/about-right.webp" alt="Matcha Lemonade bottle"></div>
   <div class="about-copy">
@@ -232,6 +255,7 @@
 
 <!-- SIP MORE -->
 <section class="sip">
+  <video class="sip-splash" src="assets/splash.mp4" poster="assets/splash-still.webp" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
   <h2><span>SIP MORE.</span> <span>GLOW MORE.</span></h2>
   <div class="sip-bottle" data-model="watermelon"><img src="assets/b-sip.webp" alt="Watermelon Glow bottle"></div>
   <p>A refreshing collagen drink. A little self-care. And a daily ritual made to fit your lifestyle.</p>
@@ -254,7 +278,6 @@
 <!-- REVIEWS -->
 <section class="love">
   <div class="wrap">
-    <span class="tag light">REAL WORDS. REAL GLOW.</span>
     <div class="head">
       <h2>LOVE HEARD FROM OUR COMMUNITY.</h2>
       <p>A little love from the people making Glowryt part of their everyday routine.</p>
@@ -270,6 +293,7 @@
       <li><svg><use href="#stars"/></svg><p>"Easy to enjoy, refreshing and fits perfectly into my everyday self-care routine."</p><b>RIYA K.</b></li>
     </ul></div>
   </div>
+  <p class="love-line">REAL WORDS. REAL GLOW.</p>
 </section>
 
 <!-- FAQ -->
@@ -292,10 +316,19 @@
 
 <!-- READY -->
 <section class="ready" id="order">
+  <div class="ready-rays" aria-hidden="true"></div>
+  <!-- Choosing a bottle puts it in the cart (shop.js) -->
+  <div class="ready-trio">
+    <button type="button" data-add="matcha" style="--n:1"><img src="assets/b-matcha.webp" alt=""><span>Matcha Lemonade <i>+</i></span></button>
+    <button type="button" data-add="watermelon" style="--n:2"><img src="assets/b-watermelon.webp" alt=""><span>Watermelon Glow <i>+</i></span></button>
+    <button type="button" data-add="lime" style="--n:0"><img src="assets/b-lime.webp" alt=""><span>Lime Glow <i>+</i></span></button>
+    <img class="ready-ice" src="assets/ready-ice.webp" alt="">
+  </div>
   <div class="wrap">
-    <h2>READY FOR YOUR DAILY GLOW?</h2>
+    <h2>READY FOR YOUR DAILY <em>GLOW?</em></h2>
     <p>A refreshing collagen drink for your everyday wellness routine.</p>
-    <a class="pill pill-white" href="#product">SHOP NOW <i><svg><use href="#arrow"/></svg></i></a>
+    <ul class="ready-facts"><li>No added sugar</li><li>Flavour sealed in the cap</li><li>Three flavours</li></ul>
+    <div class="ready-go"><a class="pill pill-white" href="#product">SHOP NOW <i><svg><use href="#arrow"/></svg></i></a><p><b>Rs. 499</b> per bottle</p></div>
   </div>
 </section>
 </main>
@@ -320,6 +353,8 @@
 
 <script src="assets/bottle-models.js"></script>
 <script src="bottle3d.js"></script>
+<script src="flavourwater.js"></script>
 <script src="script.js"></script>
+<script src="shop.js"></script>
 </body>
 </html>

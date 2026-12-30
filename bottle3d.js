@@ -85,7 +85,7 @@
         float gone = clamp(drop * 1.5, 0., 1.);
         float top = mix(.058, low + .01, gone) + .0012 * sin(across * 9. + drop * 20.) * step(0., drop) * (1. - gone);
         float fill = room * smoothstep(top - .004, top + .006, v);
-        base = mix(base, mix(doseColor, vec3(1.), .18) * (.30 + .80 * L), .60 * fill * (.80 + .20 * noise(vec2(across * 5., v * 60.))));
+        base = mix(base, mix(doseColor, vec3(1.), .18) * (.30 + .80 * L), .72 * fill * (.74 + .20 * noise(vec2(across * 5., v * 60.)) + .22 * hash(floor(vec2(across * 40., v * 520.)))));
         base = mix(base, vec3(1.), .12 * fill * bump(v, top + .004, .003));
         alpha = max(alpha, .95 * fill);
         base *= 1. - .30 * press * smoothstep(.095, .1175, v);     // sinks into the shade of the collar
@@ -162,16 +162,17 @@
         plug = mix(plug, doseColor * (.5 + .55 * shade), juice * (1. - legs * .72) + .12 * juice);
         base = mix(base, plug * (.55 + .5 * L), in1 * .86 * legs + in1 * juice * (1. - legs) * .8); alpha = max(alpha, in1 * .93);
       }
-      // Concentrate falling from the plug: a core stream with loose drops around it
+      // Powder falling from the plug: a dense stream of grains that spreads as it falls, in a soft haze
       if (drop > 0. && drop < 1.15 && full < 1.) {
         float from = .238, on = smoothstep(0., .05, drop) * smoothstep(1.1, .78, drop), fallen = from + drop * 1.1;
-        float core = smoothstep(.017, .008, abs(x + .003 * sin(v * 46. - drop * 14.)) + .006 * noise(vec2(v * 55. - drop * 30., 1.)));
-        vec2 q = vec2(x * 62. + 3.7, v * 44. - drop * 24.); q.y += 7. * hash(vec2(floor(q.x), 2.)); vec2 cell = floor(q);
-        float size = .10 + .24 * hash(cell + 5.);
+        float wide = .010 + .10 * (v - from), aside = abs(x + .004 * sin(v * 30. - drop * 9.)) / wide;
+        float core = exp(-aside * aside * 1.3) * (.55 + .75 * noise(vec2(x * 90., v * 38. - drop * 20.)));
+        vec2 q = vec2(x * 330. + 3.7, v * 260. - drop * 130.); q.y += 7. * hash(vec2(floor(q.x), 2.)); vec2 cell = floor(q);
+        float size = .20 + .26 * hash(cell + 5.);
         vec2 off = (vec2(hash(cell), hash(cell + 9.)) - .5) * .5, at = fract(q) - .5 - off;
-        float bead = smoothstep(size, size * .72, length(at * vec2(1., .85))) * step(.55, hash(cell + 3.)) * step(abs(x), .045);
-        float pour = max(core, bead) * on * step(from, v) * step(v, fallen) * (1. - wet);
-        vec3 syrup = mix(doseColor * .82, light, .75 * bump(x, -.005, .0045) + .5 * bead * bump(length(at + .1), 0., .09));
+        float bead = smoothstep(size, size * .72, length(at * vec2(1., .85))) * step(1. - .85 * exp(-aside * aside * .55), hash(cell + 3.)) * step(aside, 2.6);
+        float pour = clamp(core * .62 + bead * .9, 0., 1.) * on * step(from, v) * step(v, fallen) * (1. - wet);
+        vec3 syrup = doseColor * (.72 + .50 * hash(cell + 1.)) + .10 * bead;
         base = mix(base, syrup, pour); alpha = max(alpha, pour);
       }
 
@@ -210,7 +211,7 @@
   const pictures = {}; // each picture is unpacked once and shared by every bottle
   const picture = src => pictures[src] = pictures[src] || (() => { const i = new Image(); i.src = src; return i.decode().then(() => i); })();
 
-  window.Bottle3D = function (holder, flavour, { lean = 0, story = null } = {}) {
+  window.Bottle3D = function (holder, flavour, { lean = 0, story = null, guide = null } = {}) {
     const models = window.GLOWRYT_BOTTLES;
     const canvas = document.createElement('canvas');
     const gl = models && canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power' });
@@ -286,8 +287,8 @@
     const ENTRANCE = 2.6, SPIN = Math.PI * 3; // simple entrance: comes in turning, ends facing front
     const ease = (t, from, to) => { const x = clamp((t - from) / (to - from), 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
     // Nudges given during the entrance: [second, strength]. The jerk on landing, the punch, then a shake to mix
-    const NUDGES = story ? [[.36, 9], [.56, -12], [1.66, 5], [2.72, 17], [2.92, -27], [3.12, 27], [3.32, -18], [3.52, 8]] : [[.5, 10], [1.1, -9]];
-    const STORY = 4;
+    const NUDGES = guide ? [[3.5, 9], [3.75, -11], [6.41, 5], [7.9, 17], [8.1, -27], [8.3, 27], [8.5, -27], [8.7, 27], [8.9, -18], [9.1, 8]] : story ? [[.36, 9], [.56, -12], [1.66, 5], [2.72, 17], [2.92, -27], [3.12, 27], [3.32, -18], [3.52, 8]] : [[.5, 10], [1.1, -9]];
+    const STORY = guide ? 10.4 : 4;
     function tick(now) {
       frame = 0;
       if (!running || !visible || lost) return;
@@ -295,12 +296,13 @@
       const t = Math.max(0, (now - began) / 1000);
       while (arriving && kicks.length && t >= kicks[0][0]) move.push += kicks.shift()[1];
       rock(dt);
-      if (arriving && story && t < STORY) tell(t);
-      else if (arriving && !story && t < ENTRANCE) {
+      if (arriving && guide && t < STORY) explain(t);
+      else if (arriving && story && t < STORY) tell(t);
+      else if (arriving && !story && !guide && t < ENTRANCE) {
         const left = Math.pow(1 - t / ENTRANCE, 3.2);
         angle = -SPIN * left; resize(); draw(REST + .22 * left);
       } else {
-        if (telling) { telling = false; story(1); canvas.style.scale = canvas.style.transform = ''; }
+        if (telling) { telling = false; story?.(1); canvas.style.scale = canvas.style.transform = ''; }
         arriving = false; angle = 0;
         if (settled()) { rest(); resize(); draw(); return; } // stands still until it is touched again
         resize(); draw();
@@ -324,6 +326,21 @@
       canvas.style.transform = `translateY(${jolt.toFixed(3)}%)`;
       story(zoom);
       resize(); draw(pitch, press, since - .06, ease(t, 2.35, 3.75));
+    }
+    /* The same story told slowly, in three steps with instructions beside it (the "Meet Glowryt" panel):
+       0 the cap and its powder   3.0 the clear water   5.8 pressed at 6.4, powder falls, shaken from 7.9 */
+    function explain(t) {
+      telling = true;
+      const since = t - 6.4, press = since < 0 ? 0 : Math.min(since / .07, 1) + Math.exp(-since * 11) * Math.sin(since * 44) * .10;
+      const cap = ease(t, .1, 1.1) - ease(t, 2.8, 3.7), water = ease(t, 2.8, 3.7) - ease(t, 5.2, 6.1), punch = ease(t, 5.2, 6.1) - ease(t, 7.2, 8);
+      const zoom = 1 + .75 * cap + .55 * water + .65 * punch;
+      const focus = 4 + 58 * (ease(t, 2.8, 3.7) - ease(t, 5.2, 6.1)) + 14 * ease(t, 5.2, 6.1);
+      angle = -.5 * (1 - ease(t, 0, 1.2)) + .16 * Math.sin(t * 1.5) * (1 - ease(t, 5, 6)) + Math.PI * 2 * (ease(t, 8, 10) - 1);
+      canvas.style.transformOrigin = `50% ${focus.toFixed(2)}%`;
+      canvas.style.scale = zoom.toFixed(4);
+      canvas.style.transform = `translateY(${(since > 0 ? Math.exp(-since * 9) * Math.sin(since * 42) * 1.1 : 0).toFixed(3)}%)`;
+      guide(t < 3.1 ? 0 : t < 5.7 ? 1 : 2);
+      resize(); draw(REST + .10 * cap + .10 * punch, press, since - .06, ease(t, 7.6, 9.6));
     }
     const wake = () => { if (running && visible && !frame) { last = performance.now(); frame = requestAnimationFrame(tick); } };
     new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; wake(); }, { rootMargin: '80px' }).observe(holder);
@@ -370,10 +387,10 @@
       get angle() { return angle; },
       get moving() { return !!frame; },
       face(value) { angle = value; resize(); draw(); },
-      enter(wait = 0) { began = performance.now() + wait; rest(); arriving = true; telling = !!story; kicks = NUDGES.slice(); holder.classList.remove('punched'); running = true; wake(); },
+      enter(wait = 0, from = 0) { began = performance.now() + wait - from * 1000; rest(); arriving = true; telling = !!(story || guide); kicks = NUDGES.filter(k => k[0] >= from); holder.classList.remove('punched'); running = true; wake(); },
       still() { running = false; angle = 0; rest(); resize(); draw(); },
       // for checking single moments
-      moment(t) { running = false; clock = t; tell(t); },
+      moment(t) { running = false; clock = t; (guide ? explain : tell)(t); },
       pose(state) { running = false; Object.assign(move, state); clock = 1; resize(); draw(); },
       stop() { running = false; }
     };

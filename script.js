@@ -145,20 +145,56 @@ function scene(section, wait) {
 scene(document.querySelector('.about'), 100);
 scene(document.querySelector('.sip'), 450); // the bottle follows the two lines of text
 
-/* ---------- Phone menu ---------- */
-const drawer = document.querySelector('.drawer');
-const closeMenu = () => {
-  drawer.classList.remove('open');
-  document.documentElement.classList.remove('menu-lock');
-  setTimeout(() => { if (!drawer.classList.contains('open')) drawer.close(); }, calm.matches ? 0 : 380);
-};
-document.querySelector('.menu-open').addEventListener('click', () => {
-  if (!drawer.open) drawer.showModal();
-  document.documentElement.classList.add('menu-lock');
-  requestAnimationFrame(() => drawer.classList.add('open'));
+// The splash behind "Sip more" plays only while it is on screen
+const splash = document.querySelector('.sip-splash');
+new IntersectionObserver(([entry]) => {
+  if (calm.matches) return; // the still picture stays
+  if (entry.isIntersecting) splash.play().catch(() => {}); else splash.pause();
+}, { threshold: .15 }).observe(splash);
+
+/* ---------- Meet Glowryt: cap, water, press and shake ---------- */
+{
+  const how = document.querySelector('.how'), steps = [...how.querySelectorAll('li')], STARTS = [0, 3, 5.6];
+  const light = n => steps.forEach((s, i) => { s.classList.toggle('on', i === n); s.classList.toggle('done', i < n); s.firstElementChild.setAttribute('aria-current', i === n ? 'step' : 'false'); });
+  const bottle = model(how.querySelector('.how-bottle'), 'lime', { guide: light });
+  if (bottle && !calm.matches) {
+    how.classList.add('live'); light(0);
+    steps.forEach((s, i) => s.firstElementChild.addEventListener('click', () => { light(i); bottle.enter(0, STARTS[i]); }));
+    new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio >= .5 && !how.classList.contains('in')) { how.classList.add('in'); bottle.enter(300); }
+      else if (!entry.isIntersecting) { how.classList.remove('in'); bottle.stop(); }
+    }, { threshold: [0, .5] }).observe(how);
+  }
+}
+
+/* ---------- Ready banner: the layers shift a little with the cursor ---------- */
+const ready = document.querySelector('.ready');
+ready.addEventListener('pointermove', e => {
+  if (calm.matches || e.pointerType !== 'mouse') return;
+  const box = ready.getBoundingClientRect();
+  ready.style.setProperty('--mx', ((e.clientX - box.left) / box.width - .5).toFixed(3));
+  ready.style.setProperty('--my', ((e.clientY - box.top) / box.height - .5).toFixed(3));
 });
-drawer.addEventListener('click', e => { if (e.target === drawer || e.target.closest('a, .menu-close')) closeMenu(); });
-drawer.addEventListener('cancel', e => { e.preventDefault(); closeMenu(); });
+ready.addEventListener('pointerleave', () => { ready.style.setProperty('--mx', 0); ready.style.setProperty('--my', 0); });
+
+/* ---------- Panels: phone menu, cart and search (the last two are filled in by shop.js) ---------- */
+const drawer = document.querySelector('.drawer');
+function openPanel(panel) {
+  if (!panel.open) panel.showModal();
+  document.documentElement.classList.add('menu-lock');
+  requestAnimationFrame(() => panel.classList.add('open'));
+}
+function closePanel(panel) {
+  panel.classList.remove('open');
+  document.documentElement.classList.remove('menu-lock');
+  setTimeout(() => { if (!panel.classList.contains('open')) panel.close(); }, calm.matches ? 0 : 380);
+}
+const closeMenu = () => closePanel(drawer);
+document.querySelector('.menu-open').addEventListener('click', () => openPanel(drawer));
+document.querySelectorAll('dialog').forEach(panel => {
+  panel.addEventListener('click', e => { if (e.target === panel || e.target.closest('a, .menu-close')) closePanel(panel); });
+  panel.addEventListener('cancel', e => { e.preventDefault(); closePanel(panel); });
+});
 matchMedia('(min-width:901px)').addEventListener('change', e => { if (e.matches && drawer.open) closeMenu(); });
 
 /* ---------- Customer videos play silently while they are on screen ---------- */
@@ -178,7 +214,7 @@ if (!calm.matches) {
     target.classList.add('shown');
     setTimeout(() => target.classList.remove('reveal', 'shown'), 1900); // hand back to the hover styles
   }), { rootMargin: '0px 0px -8% 0px' });
-  document.querySelectorAll('.head>*, .card, .meet-left>*, .meet-right>*, .about-copy>*, .why>*, .ugc-card, .steps article, .faq-left>*, .faq details, .ready .wrap>*, .foot-in>*, .meet-panel, .love .tag, .reviews, .foot-big').forEach(el => {
+  document.querySelectorAll('.head>*, .card, .meet-left>*, .meet-right>*, .about-copy>*, .why>*, .ugc-card, .steps article, .faq-left>*, .faq details, .ready .wrap>*, .ready-trio button, .how, .foot-in>*, .meet-panel, .love-line, .reviews').forEach(el => {
     el.style.setProperty('--late', Math.min([...el.parentElement.children].indexOf(el), 5) * 0.09 + 's');
     el.classList.add('reveal');
     shown.observe(el);
@@ -282,7 +318,7 @@ if (!calm.matches) {
   const begin = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(step); } };
 
   addEventListener('wheel', e => {
-    if (calm.matches || drawer.open || e.ctrlKey || e.shiftKey || e.defaultPrevented || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    if (calm.matches || document.querySelector('dialog[open]') || e.ctrlKey || e.shiftKey || e.defaultPrevented || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     e.preventDefault();
     glide = null;
     if (!frame) place = target = scrollY;
@@ -290,7 +326,7 @@ if (!calm.matches) {
     target = limit(target + e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1));
     begin();
   }, { passive: false });
-  for (const type of ['keydown', 'pointerdown', 'touchstart']) addEventListener(type, stop, { passive: true });
+  for (const type of ['keydown', 'pointerdown', 'touchstart']) addEventListener(type, stop, { passive: true, capture: true }); // first, so a key that opens a link doesn't cancel its own glide
 
   document.addEventListener('click', e => {
     const link = e.target.closest('a[href^="#"]');
