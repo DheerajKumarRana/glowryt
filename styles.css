@@ -79,25 +79,16 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 .side{position:absolute;right:calc(3.3*var(--u));top:calc(34.1*var(--u) - (var(--h) - 78*var(--u))/2);width:calc(37.4*var(--u))}
 .side h2{font-size:calc(3.6*var(--u));line-height:calc(4*var(--u));margin-bottom:calc(1*var(--u))}
 .art{position:absolute;inset:0}
-.bottle,.bit{position:absolute;left:calc(50% + (var(--x) - var(--c))*var(--u));top:calc(var(--y)*var(--u));width:calc(var(--w)*var(--u));will-change:transform}
-.bottle img,.bit img{width:100%}
+.bottle{position:absolute;left:calc(44% + (var(--x) - var(--c))*var(--u));top:calc(var(--y)*var(--u));width:calc(var(--w)*var(--u));will-change:transform}
+.bottle img{width:100%}
 /* 3D bottle: drawn by bottle3d.js exactly over the flat image, which stays as the fallback */
 .is-3d>img{visibility:hidden}
 .bottle3d{position:absolute;pointer-events:none;aspect-ratio:.4/1.05}
-.bit{scale:calc(1 + (var(--zoom,1) - 1)*.35)}
-.bit:not(.far){translate:calc((var(--x) - 78)*(var(--zoom,1) - 1)*.42*var(--u)) 0}
 .bottle .bottle3d{transform-origin:50% 3%;left:50%;top:0;width:164.8%;margin-top:-10.3%;translate:-50% 0}
 /* Soft shadow the bottle stands on */
 .bottle::before{content:"";position:absolute;left:4%;right:4%;bottom:-1.1%;height:2.6%;border-radius:50%;background:rgba(40,10,15,.36);filter:blur(calc(.55*var(--u)))}
 [data-slide=matcha] .bottle::before{background:rgba(40,60,10,.34)}
 [data-slide=lime] .bottle::before{background:rgba(8,36,28,.42)}
-/* Ring that flashes round the lid when it is punched */
-.bottle::after{content:"";position:absolute;left:50%;top:0;width:120%;aspect-ratio:3.2;margin:-14% 0 0 -60%;border:calc(.35*var(--u)) solid #fff;border-radius:50%;opacity:0;pointer-events:none}
-.punched::after{animation:punch .55s var(--out)}
-@keyframes punch{from{scale:.35;opacity:.95}to{scale:1.35;opacity:0}}
-.far{left:calc(var(--x)*var(--u))}
-.far.right{left:calc(100% - (144 - var(--x))*var(--u))}
-.far img{filter:blur(calc(.35*var(--u)))}
 
 .flavours{position:absolute;z-index:3;right:calc(3.3*var(--u));width:calc(37.4*var(--u));bottom:calc(11.8*var(--u) + (var(--h) - 78*var(--u))/2);display:flex;gap:calc(1.2*var(--u))}
 .flavours button{width:calc(9.6*var(--u));background:none;border:0;color:inherit;font:500 calc(1.2*var(--u))/calc(1.6*var(--u)) var(--display);cursor:pointer}
@@ -108,21 +99,13 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 [data-flavour=matcha] .flavours span{background:rgba(33,86,52,.05)}
 [data-flavour=matcha] .flavours [aria-pressed=true] span{background:rgba(33,86,52,.14);border-color:rgba(33,86,52,.45)}
 
-/* Entrance: bottle rises from the bottom, fruit bursts out after it, then floats */
+/* Entrance: bottle rises from the bottom */
 .active .bottle{animation:rise 1s linear var(--wait,.1s) both}
-.active .bit{animation:burst 1.5s var(--out) calc(var(--wait,.1s) + .3s + var(--i)*.09s) both}
-/* Resting float: each piece bobs and drifts at its own pace. script.js adds the
-   "pushed through water" movement on top while the cursor is in the hero. */
-.bit{--bob:1;--dir:1}
-.bit:nth-child(odd){--dir:-1}
-.bit.still{--bob:.45}
-.active .bit img{animation:float calc(5s + var(--i)*.7s) ease-in-out calc(var(--i)*-1.3s) infinite;will-change:transform,translate}
 .active .word{animation:word 1.2s var(--out) var(--wait,.1s) both}
 .active .copy>*,.active .side>*{animation:up .9s var(--out) calc(var(--wait,.1s) + .15s) both}
 .active .copy>:nth-child(2),.active .side>:nth-child(2){animation-delay:calc(var(--wait,.1s) + .25s)}
 .active .copy>:nth-child(3){animation-delay:calc(var(--wait,.1s) + .35s)}
 .leaving .bottle{animation:sink .55s cubic-bezier(.6,0,.85,.3) both}
-.leaving .bit{animation:drop .5s cubic-bezier(.6,0,.85,.3) both}
 .leaving .word,.leaving .copy,.leaving .side{animation:gone .25s ease both}
 .hero:not(.go) *{animation-play-state:paused!important}
 /* Shoots up with a jerk: overshoots, drops back, shudders, settles */
@@ -134,17 +117,9 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
   87%{transform:translateY(calc(.4*var(--u))) rotate(.3deg)}
   100%{transform:none}
 }
-@keyframes burst{from{transform:translate(calc(var(--from)*var(--u)),calc((82 - var(--y))*var(--u))) rotate(var(--spin)) scale(.5)}}
-@keyframes float{
-  0%,100%{transform:translate(calc(-0.5*var(--u)*var(--dir)*var(--bob)),calc(1.4*var(--u)*var(--bob))) rotate(calc(-7deg*var(--dir)*var(--bob)))}
-  25%{transform:translate(calc(0.7*var(--u)*var(--dir)*var(--bob)),calc(0.1*var(--u)*var(--bob))) rotate(calc(2deg*var(--dir)*var(--bob)))}
-  50%{transform:translate(calc(0.5*var(--u)*var(--dir)*var(--bob)),calc(-1.5*var(--u)*var(--bob))) rotate(calc(8deg*var(--dir)*var(--bob)))}
-  75%{transform:translate(calc(-0.7*var(--u)*var(--dir)*var(--bob)),calc(-0.1*var(--u)*var(--bob))) rotate(calc(-1deg*var(--dir)*var(--bob)))}
-}
 @keyframes up{from{transform:translateY(calc(3*var(--u)));opacity:0}}
 @keyframes word{from{transform:translateY(calc(6*var(--u)));opacity:0}}
 @keyframes sink{to{transform:translateY(calc(62*var(--u)))}}
-@keyframes drop{to{transform:translateY(calc((82 - var(--y))*var(--u))) rotate(60deg)}}
 @keyframes gone{to{opacity:0}}
 
 /* Room for the fixed header when a menu link jumps to these sections */
@@ -419,8 +394,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
   .copy .pill,.meet .pill,.ready .pill,.cart-empty .pill{height:4rem;font-size:1.5rem;gap:.9rem;padding:0 .6rem 0 1.5rem} .copy .pill i,.meet .pill i,.ready .pill i,.cart-empty .pill i{width:2.8rem;height:2.8rem}
   .pill{position:relative} .pill::after{content:"";position:absolute;inset:-.5rem 0}
   .art{--u:min((var(--h) - var(--top) - var(--bot))/71.5,100vw/46);inset:0 0 var(--bot);clip-path:inset(-100vh 0 0)}
-  .bottle,.bit{top:auto;bottom:calc((78 - var(--y))*var(--u));transform-origin:50% 0}
-  .bottle img,.bit img{position:absolute;top:0;left:0}
+  .bottle{left:calc(50% + (var(--x) - var(--c))*var(--u));top:auto;bottom:calc((78 - var(--y))*var(--u));transform-origin:50% 0}
+  .bottle img{position:absolute;top:0;left:0}
   .bottle::before{top:408%;bottom:auto;height:10%}
   .side{display:none}
   .flavours{left:0;right:0;width:auto;bottom:1.2rem;justify-content:center}
@@ -525,7 +500,6 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
   .hero{--vh:max(100svh,32rem);--top:7rem;--bot:0rem}
   .copy{right:50%;text-align:left}
   .art{left:45%}
-  .far:not(.right){display:none}
   .copy h1{font-size:3.8rem}
   .flavours{left:2rem;right:auto}
 }
@@ -539,8 +513,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid cur
 /* Visitors who turned animations off in their system get a gentle fade instead */
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  .active .bottle,.active .bit,.active .word,.active .copy>*,.active .side>*{animation-name:fade;animation-duration:.6s}
-  .active .bit img,.track,.strip li::after{animation:none}
+  .active .bottle,.active .word,.active .copy>*,.active .side>*{animation-name:fade;animation-duration:.6s}
+  .track,.strip li::after{animation:none}
   .leaving{visibility:hidden}
   .js .about-bottle{transform:none;opacity:0;transition:opacity .6s} .js .in .about-bottle{opacity:1}
   .marquee{overflow-x:auto}

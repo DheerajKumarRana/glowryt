@@ -10,15 +10,21 @@
     matcha: { deep: [.50, .60, .13], light: [.80, .87, .42], body: .97, dose: [.42, .55, .10] },
     lime: { deep: [.965, .95, .70], light: [.995, .99, .90], body: .90, dose: [.96, .84, .22] }
   };
+  const MILK = [.985, .97, .93]; // the powder is milky white whatever the flavour; the colour comes as it mixes
+  const GLASS = { // the same, for the clear glass version (hero)
+    watermelon: { deep: [.80, .17, .13], light: [1.0, .60, .47], body: .88, dose: MILK },
+    matcha: { deep: [.25, .43, .07], light: [.68, .82, .30], body: .88, dose: MILK },
+    lime: { deep: [.24, .66, .20], light: [.74, .98, .50], body: .93, dose: MILK, print: .50, wall: .17 } // print: how light the green lettering is, wall: how much light the clear glass holds
+  };
   const FRAME = { width: .40, height: 1.05 }; // space the canvas covers, in bottle heights
   const LEVEL = .456;                         // height of the water line, from the top
 
   const VERTEX = `#version 300 es
   in vec4 shape; // angle, radius, height from the top, texture x
-  uniform float turn, pitch, press, roll, shift;
+  uniform float turn, pitch, press, roll, shift, twist;
   out vec2 uv; out float angle; out vec3 spot; // spot: sideways, towards the viewer, radius
   void main() {
-    float a = shape.x + turn;
+    float a = shape.x + turn + twist * step(shape.z, .0425);                 // only the lid twists, not the rest of the cap
     float down = press * .017 * (1. - smoothstep(.1165, .1185, shape.z)); // the clear top is driven into the collar
     vec3 p = vec3(sin(a) * shape.y, .5 - shape.z - down, cos(a) * shape.y);
     spot = vec3(p.x, p.z, shape.y);
@@ -31,11 +37,11 @@
     gl_Position = vec4(p.x * 2. / ${FRAME.width.toFixed(3)}, p.y * 2. / ${FRAME.height.toFixed(3)}, -p.z * w, w);
   }`;
 
-  const FRAGMENT = `#version 300 es
+  const COMMON = `#version 300 es
   precision highp float;
   in vec2 uv; in float angle; in vec3 spot;
   uniform sampler2D label, plate, facet;
-  uniform vec3 deep, light, doseColor; uniform float body;
+  uniform vec3 deep, light, doseColor; uniform float body, tint, wall;
   uniform float turn, pitch, press, time;
   uniform float drop, blend;        // drop: seconds since the plug opened, blend: 0 clear water, 1 fully mixed
   uniform vec4 water;               // slope sideways, slope front to back, second wave, choppiness
@@ -71,7 +77,10 @@
     float all = smoothstep(0., 1., blend * 2.25 - depth * .7 - .27 + (n - .5) * .55);
     return clamp(plume * 1.1 + all, 0., 1.);
   }
-  void main() {
+`;
+
+  // The painted version, used in the smaller bottles further down the page
+  const PAINTED = `  void main() {
     float v = uv.y, across = clamp(spot.x / max(spot.z, .001), -1., 1.), facing = sqrt(max(1. - across * across, 0.));
     float L = texture(plate, vec2(across * .5 + .5, v)).r;         // the photo's own light at this point of the glass
     vec3 base; float alpha;
@@ -193,6 +202,180 @@
     color = vec4(base * alpha, alpha);
   }`;
 
+  /* The glass version (hero): matched to the product film. Built in layers from the back to the front,
+     so what is behind the bottle shows through the clear glass, the frosted cap and a little of the drink. */
+  const CLEAR = `
+  vec4 pile = vec4(0.);
+  void lay(vec3 c, float k) { k = clamp(k, 0., 1.); pile = pile * (1. - k) + vec4(clamp(c, 0., 1.) * k, k); }
+  // Beads of cold water on the glass: a bright spot in each, a darker lower edge
+  void beads(vec2 p, float many, vec3 shade, float strength) {
+    vec2 cell = floor(p), off = (vec2(hash(cell + 2.), hash(cell + 11.)) - .5) * .55;
+    float size = .09 + .24 * pow(hash(cell + 5.), 2.5), on = step(1. - many, hash(cell + 3.)) * strength;
+    vec2 q = (fract(p) - .5 - off) / size; float d = length(q), soft = max(fwidth(p.y) / size, .12);
+    float inside = 1. - smoothstep(1. - soft, 1. + soft, d);
+    lay(shade, on * inside * .34 * smoothstep(.2, 1., d) * smoothstep(-.4, .9, q.y));
+    lay(vec3(1.), on * inside * (.16 + .75 * smoothstep(.62, .1, length(q - vec2(.28, -.30)))));
+  }
+  // Fizz: fine bright bubbles that gather in drifts and rise
+  float fizz(vec2 p, float scale, float speed, float seed) {
+    vec2 q = p * scale; q.y += time * speed; vec2 cell = floor(q);
+    vec2 off = (vec2(hash(cell + seed), hash(cell + seed + 9.)) - .5) * .7;
+    float drift = smoothstep(.34, .72, noise(vec2(p.x * 26. + seed, p.y * 13. + time * speed * .10)));
+    float size = .07 + .13 * pow(hash(cell + seed + 5.), 2.), on = step(1. - .62 * drift, hash(cell + seed + 3.));
+    float d = length(fract(q) - .5 - off), soft = max(fwidth(p.y) * scale, .04);
+    return on * (1. - smoothstep(size, size + soft, d)) * (.45 + .55 * hash(cell + seed + 7.)) * (.75 + .25 * sin(time * 2.4 + 40. * hash(cell)));
+  }
+  void main() {
+    float v = uv.y, across = clamp(spot.x / max(spot.z, .001), -1., 1.), facing = sqrt(max(1. - across * across, 0.));
+    float L = texture(plate, vec2(across * .5 + .5, v)).r, x = spot.x;
+    float shine = smoothstep(.90, 1., L), dark = smoothstep(.80, .22, L);
+    vec3 shade = min(deep * .20, vec3(.16, .10, .06)), warm = vec3(1., .955, .955);
+
+    if (v < .1785) {                                               // ---- cap: frosted, lit from the right
+      vec3 frost = vec3(.935, .905, .935) * (.80 + .20 * facing + .10 * bump(across, .55, .28));
+      if (v < .1175) {
+        lay(frost, .46);
+        // the chamber inside, with the flavour waiting in it
+        float low = .1175 + press * .012, gone = clamp(drop * 1.5, 0., 1.);
+        float cup = box(across, -.70, .70, .05) * box(v, .040, .112, .003);
+        lay(vec3(.60, .58, .62), cup * (.20 + .30 * smoothstep(.35, .75, noise(vec2(across * 3.2 + 4., v * 34.)))));
+        lay(vec3(.42, .41, .45), box(abs(across), .50, .70, .05) * box(v, .062, .084, .004) * .38);
+        lay(vec3(1.), .55 * cup * bump(across, .34, .07) * box(v, .048, .100, .010));
+        float top = mix(.056, low + .01, gone) + .0012 * sin(across * 9. + drop * 20.) * step(0., drop) * (1. - gone);
+        float powder = box(across, -.66, .66, .06) * smoothstep(top - .002, top + .003, v) * step(v, low) * (1. - gone);
+        lay(doseColor * (.62 + .34 * L + .20 * (hash(floor(vec2(across * 46., v * 560.))) - .5)), .90 * powder);
+        // the clear outer wall
+        lay(vec3(.50, .47, .52), .42 * smoothstep(.90, .55, L) + .16 * bump(v, .0375, .0016) + .22 * bump(v, .1150, .0020));
+        lay(vec3(1.), .62 * shine * smoothstep(.0, .25, facing) + .34 * bump(v, .0335, .0016) + .30 * bump(v, .0415, .0013));
+        lay(warm, .75 * bump(across, .80, .055) + .42 * bump(across, -.84, .045));
+        float across0 = sin(angle) * spot.z;                       // the grip bar across the top
+        if (v < .0125) {
+          lay(frost * 1.03, .40 + .40 * smoothstep(.040, .056, spot.z));
+          lay(vec3(.55, .52, .57), .45 * bump(spot.z, .0505, .0018));
+          lay(vec3(.99, .97, .99), .80 * (1. - smoothstep(.0105, .0120, abs(across0))) * step(spot.z, .050));
+          lay(vec3(.50, .47, .53), .50 * (bump(across0, .0118, .0012) + bump(across0, -.0118, .0012)) * step(spot.z, .050));
+        } else if (v < .0425) {                                    // the lid's side: ends of the bar and moulded marks, so its turning shows
+          float tab = 1. - smoothstep(.0108, .0122, abs(across0));
+          lay(vec3(1.), .42 * tab * step(v, .034));
+          lay(vec3(.46, .43, .49), .42 * (bump(across0, .0118, .0013) + bump(across0, -.0118, .0013)) * step(v, .034));
+          float mark = angle * 9. / 3.14159; lay(vec3(.50, .47, .53), .20 * smoothstep(.36, .47, abs(fract(mark) - .5)) * step(.014, v));
+          lay(vec3(1.), .16 * smoothstep(.55, .8, noise(vec2(angle * 2.2, v * 40.))));
+        }
+        lay(vec3(.42, .39, .44), .34 * press * smoothstep(.100, .1175, v));
+      } else {                                                     // ribbed collar, thicker and whiter
+        lay(frost, .88);
+        lay(vec3(.56, .53, .58), .55 * smoothstep(.93, .60, L));
+        lay(vec3(1.), .50 * shine * facing);
+        lay(warm, .55 * bump(across, .76, .07) + .22 * bump(across, -.80, .05));
+      }
+    } else {                                                       // ---- bottle
+      float zf = spot.y, tilt = tan(pitch), front = v - surface(x, zf), back = v + 2. * zf * tilt - surface(x, -zf);
+      float edge = max(fwidth(v), .0004) * 1.2, wet = smoothstep(-edge, edge, front);
+      float top = (1. - wet) * smoothstep(-edge, edge, back), under = wet * (1. - smoothstep(-edge, edge, back));
+      float full = max(wet, top) * step(.23, v);
+      float band = box(v, .8185, .9735, .0025), foot = smoothstep(.8185, .90, v);
+      float taste = full * flavour(v, x), cloud = 1. - smoothstep(.15, .85, blend);
+
+      lay(vec3(.93, .97, .95), wall + .05 * wet);                   // the far wall
+      // Water, then the drink: thin and glowing at the sides, deep in the middle, clear again in the cut base
+      vec3 drink = light * pow(deep / light, vec3(.18 + .86 * facing));
+      float wisp = clouds(vec2(x * 17. + water.x * 3., v * 8.5 - time * .05)), high = smoothstep(${LEVEL} + .20, ${LEVEL}, v);
+      drink = mix(drink, light * 1.04, clamp((wisp - .40) * 1.7, 0., .62) + .22 * high);
+      drink *= .86 + .20 * L;
+      float thick = body * mix(1., .30, foot) * (.84 + .16 * facing);
+      lay(vec3(.90, .96, .95), .10 * full * (1. - taste));
+      lay(drink, taste * mix(thick, 0., cloud * step(0., drop)));
+      if (drop > 0.) lay(doseColor * (.90 + .12 * (wisp - .4)), full * cloud * mix(.80, .30, foot) * smoothstep(.55 + .9 * (v - ${LEVEL}) + .5 * (wisp - .4), 1.25 + .9 * (v - ${LEVEL}) + .5 * (wisp - .4), drop)); // the water turns milky, from the top down
+      if (taste > 0. && cloud > 0.) {                              // flavour still billowing, before it dissolves
+        float puff = clouds(vec2(x * 34. + .8 * sin(v * 20.), v * 30. - drop * 1.6)), lit = clouds(vec2(x * 34. + .8 * sin(v * 20.) - .16, v * 30. - drop * 1.6 + .22));
+        lay(doseColor * (.62 + .62 * puff) + .9 * (puff - lit) + .04, taste * .96 * cloud);
+      }
+      // The water's surface: a thin bright skin with a dark line under it
+      vec3 skin = mix(vec3(.88, .95, .94), light, taste);
+      lay(skin * (.80 + .30 * noise(vec2(x * 60. + time, zf * 30.))), .55 * top);
+      lay(shade, .30 * under);
+      lay(mix(vec3(.30, .38, .36), deep * .55, taste), .62 * bump(front, .0010, .0013) + .35 * bump(back, 0., .0010) * (1. - wet));
+      lay(mix(vec3(1.), light + .18, .35), .80 * bump(front, -.0010, .0011) * (.45 + .55 * bump(across, .30, .55)) + .30 * bump(front, .0042, .0014));
+      // Fizz, livelier just after the pour
+      float lively = wet * (.25 + .75 * blend) * smoothstep(.002, .03, front) * (1. - .75 * band) * smoothstep(.0, .35, facing) * (.25 + .75 * smoothstep(.0034, .0016, fwidth(v)));
+      if (lively > 0.) {
+        float f = fizz(vec2(x, v), 120., 1.1, 1.) * .95 + fizz(vec2(x * 1.1 + .3, v), 190., 1.3, 17.) * .80 + fizz(vec2(x * 1.2 + .7, v), 74., 1., 31.) * .70;
+        lay(mix(vec3(1.), light, .22) + .05, lively * f * .92);
+        lay(light + .12, lively * .13 * smoothstep(.45, .75, noise(vec2(x * 30., v * 15. + time * .11))));
+      }
+      // The plug in the neck: frosted, stepped, slotted at its foot. The punch drives it down
+      float low = .206 + .060 * press;
+      if (v < .30) {
+        float w = .0400 - .0055 * smoothstep(low - .030, low - .028, v) - .0045 * smoothstep(low - .013, low - .011, v), ax = x / w;
+        float in1 = smoothstep(w + .0008, w - .0008, abs(x)) * (1. - smoothstep(low - .0008, low + .0008, v));
+        float slot = smoothstep(low - .012, low - .010, v) * bump(ax, -.12, .20);
+        float tone = .90 - .26 * ax * ax + .14 * bump(ax, .50, .16) - .16 * bump(v, low - .0285, .0018) - .16 * bump(v, low - .0115, .0014);
+        float juice = drop > 0. ? .85 * smoothstep(.0, .10, drop) * mix(1., .12, smoothstep(.5, 2.2, drop)) : 0.;
+        lay(mix(vec3(.96, .935, .955) * tone, doseColor * (.55 + .5 * tone), juice * .8), in1 * (.70 - .55 * slot));
+      }
+      if (drop > 0. && drop < 1.15 && full < 1.) {                 // flavour pouring out of it
+        float from = low - .012, on = smoothstep(0., .05, drop) * smoothstep(1.1, .80, drop), fallen = from + drop * 1.1;
+        float wide = .024 + .075 * (v - from), aside = abs(x + .003 * sin(v * 30. - drop * 9.)) / wide;
+        float torn = clouds(vec2(x * 60., v * 24. - drop * 15.)); aside *= .72 + .75 * torn;
+        float mass = smoothstep(1.35, .35, aside) * (.70 + .55 * noise(vec2(x * 170., v * 80. - drop * 40.)));
+        vec2 q = vec2(x * 420. + 3.7, v * 330. - drop * 150.); q.y += 7. * hash(vec2(floor(q.x), 2.)); vec2 cell = floor(q);
+        vec2 off = (vec2(hash(cell + 6.), hash(cell + 13.)) - .5) * .6; float size = .12 + .22 * hash(cell + 8.);
+        float grain = smoothstep(size, size * .5, length(fract(q) - .5 - off)) * step(1. - .75 * exp(-aside * aside * 1.1), hash(cell + 3.)) * step(aside, 2.2);
+        lay(doseColor * (.80 + .12 * hash(cell + 1.) + .26 * (torn - .4)) + .06 * grain, clamp(mass * 1.05 + grain * .7, 0., 1.) * on * step(from, v) * step(v, fallen) * (1. - wet));
+      }
+
+      // The far side's print, faint through the bottle
+      float far = 3.14159 - angle - 2. * turn;
+      lay(shade, .22 * print(far - floor(far / 6.28318 + .5) * 6.28318, v, 3.).a * facing * (1. - .8 * taste));
+
+      // Cut crystal: clear facets, dark on one side and bright on the other, flashing as they turn
+      if (band > 0.) {
+        float h = (v - .8178) / .1557, a = angle / 2.094395 + .5;
+        float F = texture(facet, vec2(a, h)).r, B = texture(facet, vec2(-a - turn / 1.4 + .37, h)).r;
+        vec3 inner = mix(vec3(.86, .93, .89), light, .45 * taste);
+        lay(shade * 1.2, band * .50 * smoothstep(.42, .12, B));
+        lay(inner, band * .34 * smoothstep(.50, .85, B));
+        lay(shade, band * .66 * smoothstep(.46, .12, F));
+        lay(mix(inner, vec3(1.), .75), band * .88 * smoothstep(.50, .84, F));
+        lay(vec3(1.), band * .95 * smoothstep(.70, .95, F * .72 + B * .34) * (.4 + .6 * facing));
+        lay(light + .25, band * .55 * bump(v, .962, .030) * bump(across, .0, .42) * (.45 + .8 * F)); // light pooling in the base
+      }
+      if (v > .9735) {                                             // thick clear foot
+        lay(vec3(.92, .97, .95), .30);
+        lay(vec3(1.), .75 * bump(v, .9850, .0035) * (.35 + .65 * facing) + .3 * shine);
+        lay(shade, .45 * bump(v, .9765, .0022) + .40 * bump(v, .9930, .0030));
+        lay(light + .28, .55 * bump(across, .02, .34));
+      }
+
+      // Print
+      vec4 ink = texture(label, vec2(angle / 6.28318 + .5, (v - .25) / .59961)) * step(.25, v) * step(v, .8496);
+      if (v > .640 && v < .778) { float solid = smoothstep(.45, .80, ink.a); ink *= solid; } // printed straight on the glass, no patch behind it
+      if (ink.a > .004) {
+        vec3 dye = ink.rgb / ink.a; dye *= mix(vec3(1.), vec3(tint * .55, tint * 1.45, tint * .75), step(tint, .99) * smoothstep(.03, .10, dye.g - max(dye.r, dye.b)));
+        lay(dye * (.80 + .16 * L), ink.a * .98);
+      }
+
+      // Near wall of the glass: dark refracted lines at the sides, long reflections, bright edges
+      float clean = 1. - .85 * band;
+      lay(shade, dark * .62 * clean);
+      lay(vec3(1.), shine * .30 * clean * (1. - .6 * taste) * (1. - .75 * ink.a));
+      float broken = .70 + .30 * noise(vec2(3., v * 22.)), body1 = smoothstep(.232, .262, v);
+      lay(warm, clean * body1 * broken * (1. - .55 * ink.a) * (.62 * bump(across, .735, .042) + .30 * bump(across, .60, .025) + .40 * bump(across, -.83, .030)));
+      lay(vec3(1.), clean * .20 * body1 * bump(across, -.52, .13) * smoothstep(.95, .3, v));
+      lay(vec3(1.), .55 * pow(1. - facing, 3.) * (1. - .5 * band));
+      if (v < .232) {                                              // ring and lip of the neck
+        lay(vec3(1.), .62 * (bump(v, .1905, .0020) + bump(v, .2010, .0014) + bump(v, .2265, .0022)) * (.4 + .6 * facing));
+        lay(shade * 1.6, .40 * (bump(v, .1955, .0016) + bump(v, .2050, .0016) + bump(v, .2225, .0016)));
+        lay(warm, .55 * bump(across, .66, .06) + .35 * bump(across, -.70, .05));
+      }
+      float cold = smoothstep(.235, .27, v) * (1. - smoothstep(.80, .82, v)) * (1. - .8 * ink.a) * smoothstep(.0040, .0018, fwidth(v));
+      vec2 wrap = vec2(angle * .095, v);
+      beads(wrap * 74., .20, shade, cold); beads(wrap * 128. + 5., .24, shade, cold * .9);
+    }
+    float rim = smoothstep(.0, .10, facing + step(v, .0125) + step(.985, v));
+    color = pile * rim;
+  }`;
+
   function mesh(profile) {
     const around = 96, count = profile.length, rows = [[.0001, .0012], [profile[1] * .55, .0010], [profile[1] * .9, .0014]];
     for (let i = 1; i < count; i++) rows.push([profile[i], (i + .5) / count]);
@@ -205,46 +388,59 @@
     }
     return { data: new Float32Array(data), index: new Uint16Array(index) };
   }
-  let shared;
+  let shared, first;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const pictures = {}; // each picture is unpacked once and shared by every bottle
   const picture = src => pictures[src] = pictures[src] || (() => { const i = new Image(); i.src = src; return i.decode().then(() => i); })();
 
-  window.Bottle3D = function (holder, flavour, { lean = 0, story = null, guide = null } = {}) {
+  window.Bottle3D = function (holder, flavour, { lean = 0, story = false, guide = null, glass = false } = {}) {
     const models = window.GLOWRYT_BOTTLES;
     const canvas = document.createElement('canvas');
     const gl = models && canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power' });
     if (!gl) return null;
 
-    const program = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
-    }
-    gl.bindAttribLocation(program, 0, 'shape');
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      console.warn('3D bottle unavailable:', gl.getProgramInfoLog(program), ...gl.getAttachedShaders(program).map(s => gl.getShaderInfoLog(s)));
-      return null;
-    }
-    gl.useProgram(program);
+    // The graphics driver builds the material in the background: asking for the result too early would freeze the page.
+    // The first bottle, the one people see first, is built before the others start
+    const program = gl.createProgram(), background = gl.getExtension('KHR_parallel_shader_compile');
+    const build = () => {
+      for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, COMMON + (glass ? CLEAR : PAINTED)]]) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
+      }
+      gl.bindAttribLocation(program, 0, 'shape');
+      gl.linkProgram(program);
+      return new Promise(done => {
+        const check = () => !background || gl.isContextLost() || gl.getProgramParameter(program, background.COMPLETION_STATUS_KHR) ? done() : setTimeout(check, 16);
+        setTimeout(check);
+      }).then(() => {
+        if (gl.getProgramParameter(program, gl.LINK_STATUS)) return true;
+        if (!gl.isContextLost()) console.warn('3D bottle unavailable:', gl.getProgramInfoLog(program), ...gl.getAttachedShaders(program).map(s => gl.getShaderInfoLog(s)));
+        return false;
+      });
+    };
+    const built = first ? first.then(build) : first = build();
 
     shared = shared || mesh(models.profile);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, shared.data, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, shared.index, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
-    const at = {}, look = LOOK[flavour];
-    for (const name of ['turn', 'pitch', 'press', 'roll', 'shift', 'time', 'drop', 'blend', 'water']) at[name] = gl.getUniformLocation(program, name);
-    for (const [name, value] of [['deep', look.deep], ['light', look.light], ['doseColor', look.dose]]) gl.uniform3fv(gl.getUniformLocation(program, name), value);
-    gl.uniform1f(gl.getUniformLocation(program, 'body'), look.body);
+    const at = {}, look = (glass ? GLASS : LOOK)[flavour];
+    let usable = false, wanted = false;
+    function prepare() {
+      gl.useProgram(program);
+      for (const name of ['turn', 'pitch', 'press', 'roll', 'shift', 'twist', 'time', 'drop', 'blend', 'water']) at[name] = gl.getUniformLocation(program, name);
+      for (const [name, value] of [['deep', look.deep], ['light', look.light], ['doseColor', look.dose]]) gl.uniform3fv(gl.getUniformLocation(program, name), value);
+      for (const [name, value] of [['body', look.body], ['tint', look.print ?? 1], ['wall', look.wall ?? .07]]) gl.uniform1f(gl.getUniformLocation(program, name), value);
+      usable = true;
+    }
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     canvas.className = 'bottle3d';
     canvas.setAttribute('aria-hidden', 'true');
     const REST = .05; // the camera looks down very slightly
-    let angle = 0, heading = 0, frame = 0, last = 0, began = 0, clock = 0, visible = true, running = false, lost = false, telling = false, arriving = false, kicks = [];
+    let angle = 0, heading = 0, frame = 0, last = 0, began = 0, clock = 0, visible = true, running = false, lost = false, telling = false, arriving = false, fizzing = false, twist = 0, kicks = [];
 
     /* ---- Rocking and sloshing ----
        roll: the bottle leaning (radians, clockwise). slope: tilt of the water against the bottle.
@@ -271,15 +467,16 @@
     rest();
 
     function resize() {
-      const ratio = Math.min(devicePixelRatio || 1, 2) * (telling ? 1.4 : 1); // extra detail while the camera is close
+      const ratio = Math.min(devicePixelRatio || 1, 2) * (telling ? (glass ? 2.2 : 1.4) : 1); // extra detail while the camera is close
       const h = Math.min(telling ? 2600 : 2048, Math.round(canvas.offsetHeight * ratio)), w = Math.round(h * FRAME.width / FRAME.height);
       if (h && (canvas.height !== h || canvas.width !== w)) { canvas.width = w; canvas.height = h; }
     }
     function draw(pitch = REST, press = 1, drop = 9, blend = 1) {
+      if (!usable) return;
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(at.turn, angle + move.turn); gl.uniform1f(at.pitch, pitch); gl.uniform1f(at.roll, move.roll); gl.uniform1f(at.shift, move.shift);
-      gl.uniform1f(at.press, press); gl.uniform1f(at.drop, drop); gl.uniform1f(at.blend, blend); gl.uniform1f(at.time, clock % 600);
+      gl.uniform1f(at.twist, twist); gl.uniform1f(at.press, press); gl.uniform1f(at.drop, drop); gl.uniform1f(at.blend, blend); gl.uniform1f(at.time, clock % 600);
       gl.uniform4f(at.water, move.slope, move.deep, move.second, move.chop);
       gl.drawElements(gl.TRIANGLES, shared.index.length, gl.UNSIGNED_SHORT, 0);
     }
@@ -287,47 +484,51 @@
     const ENTRANCE = 2.6, SPIN = Math.PI * 3; // simple entrance: comes in turning, ends facing front
     const ease = (t, from, to) => { const x = clamp((t - from) / (to - from), 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
     // Nudges given during the entrance: [second, strength]. The jerk on landing, the punch, then a shake to mix
-    const NUDGES = guide ? [[3.5, 9], [3.75, -11], [6.41, 5], [7.9, 17], [8.1, -27], [8.3, 27], [8.5, -27], [8.7, 27], [8.9, -18], [9.1, 8]] : story ? [[.36, 9], [.56, -12], [1.66, 5], [2.72, 17], [2.92, -27], [3.12, 27], [3.32, -18], [3.52, 8]] : [[.5, 10], [1.1, -9]];
-    const STORY = guide ? 10.4 : 4;
+    const NUDGES = guide ? [[3.5, 9], [3.75, -11], [6.41, 5], [7.9, 17], [8.1, -27], [8.3, 27], [8.5, -27], [8.7, 27], [8.9, -18], [9.1, 8]] : story ? [[.36, 9], [.56, -12], [3.9, 6], [4.2, -8], [4.5, 5]] : [[.5, 10], [1.1, -9]];
+    const STORY = guide ? 10.4 : 5.6;
     function tick(now) {
       frame = 0;
       if (!running || !visible || lost) return;
-      const dt = Math.min((now - last) / 1000, .05); last = now; clock += dt;
+      if (fizzing && now - last < 30) { frame = requestAnimationFrame(tick); return; } // only the fizz is moving: half the frames will do
+      const dt = Math.min((now - last) / 1000, .05); last = now; clock += dt; fizzing = false;
       const t = Math.max(0, (now - began) / 1000);
       while (arriving && kicks.length && t >= kicks[0][0]) move.push += kicks.shift()[1];
       rock(dt);
       if (arriving && guide && t < STORY) explain(t);
-      else if (arriving && story && t < STORY) tell(t);
+      else if (arriving && story && t < STORY) film(t);
       else if (arriving && !story && !guide && t < ENTRANCE) {
         const left = Math.pow(1 - t / ENTRANCE, 3.2);
         angle = -SPIN * left; resize(); draw(REST + .22 * left);
       } else {
-        if (telling) { telling = false; story?.(1); canvas.style.scale = canvas.style.transform = ''; }
+        if (telling) { telling = false; twist = 0; canvas.style.scale = canvas.style.transform = canvas.style.maskImage = ''; }
         arriving = false; angle = heading;
-        if (settled()) { rest(); resize(); draw(); return; } // stands still until it is touched again
+        if (settled()) { // stands still until it is touched again
+          rest();
+          fizzing = glass && !still.matches;
+          if (!fizzing) { resize(); draw(); return; }
+        }
         resize(); draw();
       }
       frame = requestAnimationFrame(tick);
     }
-    /* The flavour-in-the-cap story, 4 seconds, as in the product video:
-       0.0 jerks up from below, clear water   0.6 turns 360   1.65 top struck: it sinks, the plug drops through the neck
-       1.72 concentrate falls into the water  2.7 camera back, shaken and turned 360 while the colour spreads */
-    function tell(t) {
+    /* The hero's opening, shot like the product film. The bottle itself does not turn:
+       0.0 rises   0.6 camera closes in on the cap, from above   1.3 the lid twists, the rest of the cap holds still
+       2.5 the lid sinks, white powder pours into clear water   3.0 camera draws back while the water clouds milky
+       3.9 the cloud takes on the colour of the flavour */
+    function film(t) {
       telling = true;
-      const PUNCH = 1.65, since = t - PUNCH;
-      const press = since < 0 ? 0 : Math.min(since / .07, 1) + Math.exp(-since * 11) * Math.sin(since * 44) * .10;
-      const close = ease(t, 1.2, 1.62) - ease(t, 2.6, 3.15);
-      const zoom = 1 + close * (innerWidth > 900 ? .85 : .55);
-      const jolt = since > 0 ? Math.exp(-since * 9) * Math.sin(since * 42) * 1.1 : 0;
-      angle = -.45 * (1 - ease(t, 0, .7)) + Math.PI * 2 * (ease(t, .55, 1.45) + ease(t, 2.6, 3.8)) - Math.PI * 4;
-      const pitch = REST + .12 * (1 - ease(t, 0, .7)) + .13 * (ease(t, 1.2, 1.55) - ease(t, 1.9, 2.4));
-      if (since > 0 && !holder.classList.contains('punched')) holder.classList.add('punched');
+      const near = ease(t, .6, 1.35), away = ease(t, 2.75, 4.5), close = near - away, wide = innerWidth > 900, focus = 3;
+      const zoom = 1 + close * (wide ? 1.35 : 1.15);
+      const fall = 2.5, since = t - fall;
+      twist = -Math.PI * 1.6 * (1 - ease(t, 1.25, 2.6));
+      angle = -.35 * (1 - ease(t, 0, .8));
       canvas.style.scale = zoom.toFixed(4);
-      canvas.style.transform = `translateY(${jolt.toFixed(3)}%)`;
-      story(zoom);
-      resize(); draw(pitch, press, since - .06, ease(t, 2.35, 3.75));
+      // on phones there is text under the bottle: the enlarged picture fades out where the bottle normally ends
+      const end = focus + (100 - focus) / zoom;
+      canvas.style.maskImage = wide || zoom < 1.01 ? '' : `linear-gradient(#000 ${(end - 9).toFixed(1)}%, transparent ${(end - 1).toFixed(1)}%)`;
+      resize(); draw(REST + .07 * (1 - ease(t, 0, .7)) + .40 * close, ease(t, 2.2, 2.65), since * .85, ease(t, 3.75, 5.4));
     }
-    /* The same story told slowly, in three steps with instructions beside it (the "Meet Glowryt" panel):
+    /* The flavour-in-the-cap story told slowly, in three steps with instructions beside it (the "Meet Glowryt" panel):
        0 the cap and its powder   3.0 the clear water   5.8 pressed at 6.4, powder falls, shaken from 7.9 */
     function explain(t) {
       telling = true;
@@ -342,7 +543,7 @@
       guide(t < 3.1 ? 0 : t < 5.7 ? 1 : 2);
       resize(); draw(REST + .10 * cap + .10 * punch, press, since - .06, ease(t, 7.6, 9.6));
     }
-    const wake = () => { if (running && visible && !frame) { last = performance.now(); frame = requestAnimationFrame(tick); } };
+    const wake = () => { fizzing = false; if (running && visible && !frame) { last = performance.now(); frame = requestAnimationFrame(tick); } };
     new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; wake(); }, { rootMargin: '80px' }).observe(holder);
     canvas.addEventListener('webglcontextlost', () => { lost = true; holder.classList.remove('is-3d'); canvas.remove(); });
 
@@ -365,7 +566,9 @@
     }
     addEventListener('pointermove', stir, { passive: true });
 
-    const ready = Promise.all([models.labels[flavour], models.plate, models.facet].map(picture)).then(images => {
+    const ready = Promise.all([built, ...[models.labels[flavour], models.plate, models.facet].map(picture)]).then(([works, ...images]) => {
+      if (!works) return; // the flat image stays
+      prepare();
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       const sharp = gl.getExtension('EXT_texture_filter_anisotropic');
       images.forEach((image, unit) => {
@@ -387,16 +590,20 @@
     return {
       ready, canvas, move,
       get angle() { return angle; },
-      get moving() { return !!frame; },
+      get moving() { return !!frame && !fizzing; },
       face(value) { angle = value; resize(); draw(); },
-      enter(wait = 0, from = 0) { began = performance.now() + wait - from * 1000; rest(); arriving = true; telling = !!(story || guide); kicks = NUDGES.filter(k => k[0] >= from); holder.classList.remove('punched'); running = true; wake(); },
+      enter(wait = 0, from = 0) {
+        wanted = true;
+        if (!usable) { ready.then(() => { if (usable && wanted) this.enter(0, story ? .5 : from); }); return; } // still being built: the flat image has risen in its place
+        began = performance.now() + wait - from * 1000; rest(); arriving = true; telling = !!(story || guide); kicks = NUDGES.filter(k => k[0] >= from); running = true; wake();
+      },
       // turned by something else, such as the page scroll; the water swings a little with it
       turn(value) { move.swirl = clamp(move.swirl + (value - heading) * 6, -4, 4); heading = value; running = true; wake(); },
-      still() { running = false; angle = 0; rest(); resize(); draw(); },
+      still() { running = false; angle = twist = 0; rest(); resize(); draw(); },
       // for checking single moments
-      moment(t) { running = false; clock = t; (guide ? explain : tell)(t); },
-      pose(state) { running = false; Object.assign(move, state); clock = 1; resize(); draw(); },
-      stop() { running = false; }
+      moment(t) { running = false; clock = t; (guide ? explain : film)(t); },
+      pose(state) { running = false; twist = 0; Object.assign(move, state); clock = 1; resize(); draw(); },
+      stop() { running = wanted = false; }
     };
   };
 })();

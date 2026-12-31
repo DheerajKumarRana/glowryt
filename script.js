@@ -19,11 +19,9 @@ function model(holder, flavour, options) {
   if (bottle && calm.matches) bottle.enter = () => bottle.ready.then(bottle.still);
   return bottle;
 }
-const models = slides.map(slide => model(slide.querySelector('.bottle'), slide.dataset.slide, {
-  story: zoom => slide.style.setProperty('--zoom', zoom) // the fruit drifts outwards as the camera closes in
-}));
+const models = slides.map(slide => model(slide.querySelector('.bottle'), slide.dataset.slide, { story: true, glass: true }));
 
-// Start the entrance only once the first bottle and its fruit can be drawn
+// Start the entrance only once the first bottle can be drawn
 const start = () => {
   if (hero.classList.contains('go')) return;
   hero.classList.add('go');
@@ -50,10 +48,6 @@ function show(flavour) {
   next.inert = false;
   next.removeAttribute('aria-hidden');
 
-  pieces[slides.indexOf(next)].forEach(p => {
-    Object.assign(p, { x: 0, y: 0, vx: 0, vy: 0 });
-    p.img.style.translate = p.img.style.rotate = '';
-  });
   models.forEach((m, i) => { if (slides[i] !== current && slides[i] !== next) m?.stop(); });
   models[slides.indexOf(next)]?.enter(400);
   hero.dataset.flavour = flavour;
@@ -64,63 +58,6 @@ function show(flavour) {
   }, 600);
 }
 buttons.forEach(b => b.addEventListener('click', () => show(b.dataset.pick)));
-
-/* ---------- Fruit in water: pieces drift away from the cursor, get carried by its
-   movement, then sway back to their place. Distances are in hero units (--u). ---------- */
-const WATER = { reach: 30, ripple: 90, push: 190, wake: 0.9, spring: 13, drag: 2.3 };
-const pieces = slides.map(slide => [...slide.querySelectorAll('.bit')].map(el => ({
-  el, img: el.firstElementChild, x: 0, y: 0, vx: 0, vy: 0,
-  weight: el.matches('.far, .still') ? 0.55 : 1 // background and grouped pieces move less
-})));
-const cursor = { x: 0, y: 0, vx: 0, vy: 0, time: 0, inside: false };
-let swimming = false, lastFrame = 0;
-
-function swim(now) {
-  const dt = Math.min((now - lastFrame) / 1000, 0.033);
-  lastFrame = now;
-  const list = pieces[slides.findIndex(s => s.classList.contains('active'))];
-  const unit = list[0].el.parentElement.offsetHeight / 78;
-  const fade = Math.exp(-7 * dt);
-  cursor.vx *= fade; cursor.vy *= fade;
-  let moving = cursor.inside;
-
-  const boxes = list.map(p => p.el.getBoundingClientRect());
-  list.forEach((p, i) => {
-    let ax = -WATER.spring * p.x - WATER.drag * p.vx;
-    let ay = -WATER.spring * p.y - WATER.drag * p.vy;
-    if (cursor.inside) {
-      const dx = (boxes[i].left + boxes[i].width / 2 - cursor.x) / unit + p.x;
-      const dy = (boxes[i].top + boxes[i].height / 2 - cursor.y) / unit + p.y;
-      const distance = Math.hypot(dx, dy) || 0.01;
-      const near = Math.max(0, 1 - distance / WATER.reach);
-      const stir = Math.max(0, 1 - distance / WATER.ripple); // the ripple travels further
-      const push = WATER.push * near * near * p.weight;
-      ax += dx / distance * push + cursor.vx * WATER.wake * stir * stir * p.weight;
-      ay += dy / distance * push + cursor.vy * WATER.wake * stir * stir * p.weight;
-    }
-    p.vx += ax * dt; p.vy += ay * dt;
-    p.x += p.vx * dt; p.y += p.vy * dt;
-    if (Math.abs(p.x) + Math.abs(p.y) + Math.abs(p.vx) + Math.abs(p.vy) > 0.05) moving = true;
-    p.img.style.translate = `${(p.x * unit).toFixed(2)}px ${(p.y * unit).toFixed(2)}px`;
-    p.img.style.rotate = `${(p.x * 2.4 + p.vx * 0.8).toFixed(2)}deg`;
-  });
-  swimming = moving;
-  if (moving) requestAnimationFrame(swim);
-}
-hero.addEventListener('pointermove', e => {
-  if (calm.matches) return;
-  const unit = innerWidth / 144, dt = (e.timeStamp - cursor.time) / 1000;
-  if (cursor.inside && dt > 0 && dt < 0.2) {
-    const limit = v => Math.max(-140, Math.min(140, v));
-    cursor.vx = limit(cursor.vx * 0.6 + (e.clientX - cursor.x) / unit / dt * 0.4);
-    cursor.vy = limit(cursor.vy * 0.6 + (e.clientY - cursor.y) / unit / dt * 0.4);
-  }
-  Object.assign(cursor, { x: e.clientX, y: e.clientY, time: e.timeStamp, inside: true });
-  if (!swimming) { swimming = true; lastFrame = performance.now(); requestAnimationFrame(swim); }
-});
-const leaveWater = () => { cursor.inside = false; };
-hero.addEventListener('pointerleave', leaveWater);
-hero.addEventListener('pointercancel', leaveWater);
 
 /* ---------- Moving strips: copy the list once for a seamless loop ---------- */
 document.querySelectorAll('.track').forEach(track => {
